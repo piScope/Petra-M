@@ -310,7 +310,7 @@ def interp3d_cubic(x, y, z, p, x0, y0,  z0):
     if k == 1:
         pass
     elif k == size3 - 2:
-        i = size3 - 3
+        k = size3 - 3
     else:
         if z[k] > z0:
             k = k-1
