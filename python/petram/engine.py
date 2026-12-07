@@ -3336,10 +3336,9 @@ class Engine(object):
             ptx2 = []    # w/o elimination (point)
 
             for node in phys.walk():
-                # if not isinstance(node, Bdry): continue
                 if not node.enabled:
                     continue
-                if node.has_essential and isinstance(node, Bdry):
+                if node.has_essential and isinstance(node, (Domain, Bdry)):
                     if node.use_essential_elimination():
                         index1 = index1 + node.get_essential_idx(k)
                     else:
