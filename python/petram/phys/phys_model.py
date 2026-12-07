@@ -904,15 +904,12 @@ class Phys(Model, Vtable_mixin, NS_mixin):
         else:
             return coeff
 
-    def add_integrator(self, engine, name, coeff, adder, integrator, idx=None, vt=None,
+    def add_integrator(self, engine, name, coeff, adder, integrator, idx=None,
                        transpose=False, ir=None, itg_params=None):
         if coeff is None:
             return
         if itg_params is None:
             itg_params = []
-        if vt is None:
-            vt = self.vt
-        # if vt[name].ndim == 0:
         if not isinstance(coeff, tuple):
             coeff = (coeff, )
 
