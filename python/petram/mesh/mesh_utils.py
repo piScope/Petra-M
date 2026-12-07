@@ -113,6 +113,15 @@ def distribute_shared_entity(pmesh):
 
 
 def bdr_loop(mesh):
+    """
+    Map domain attributes to their incident boundary attributes.
+
+    (example) 
+    boundary 10       boundary 99       boundary 20
+         |  domain 1       |  domain 2       |
+     
+    returns {1: [10, 99], 2: [99, 20],}
+    """
     use_parallel = hasattr(mesh, "GroupNVertices")
 
     # fill line/surface loop info
@@ -120,26 +129,39 @@ def bdr_loop(mesh):
     attrs = mesh.GetBdrAttributeArray()
 
     if use_parallel:
-        from petram.helper.mpi_recipes import allgather_vector
+        from petram.helper.mpi_recipes import allgather
 
-        doms = allgather_vector(doms).astype(int, copy=False)
-        doms = np.unique(doms)
+        mesh.ExchangeFaceNbrData()
+        shared_faces = {mesh.GetSharedFace(i)
+                        for i in range(mesh.GetNSharedFaces())}
 
-    loop = {k: [] for k in doms}
+    loop = {k: set() for k in doms}
 
     for ibdr in range(mesh.GetNBE()):
         idx = mesh.GetBdrElementEdgeIndex(ibdr)
-        elem1, elem2 = mesh.GetFaceElements(idx)
-        if elem1 != -1:
-            i = mesh.GetAttribute(elem1)
-            loop[i].append(attrs[ibdr])
-        if elem2 != -1:
-            i = mesh.GetAttribute(elem2)
-            loop[i].append(attrs[ibdr])
-    for k in loop:
-        loop[k] = list(set(loop[k]))
+        if use_parallel and idx in shared_faces:
+            # The second element is remote; its index is not a local mesh ID.
+            tr = mesh.GetSharedFaceTransformationsByLocalIndex(idx)
+            for i in (tr.Elem1.Attribute, tr.Elem2.Attribute):
+                loop.setdefault(i, set()).add(attrs[ibdr])
+            continue
 
-    return loop
+        elem1, elem2 = mesh.GetFaceElements(idx)
+        if elem1 >= 0:
+            i = mesh.GetAttribute(elem1)
+            loop[i].add(attrs[ibdr])
+        if elem2 >= 0:
+            i = mesh.GetAttribute(elem2)
+            loop[i].add(attrs[ibdr])
+
+    if use_parallel:
+        parts = allgather(loop)
+        loop = {}
+        for part in parts:
+            for domain, bdrs in part.items():
+                loop.setdefault(domain, set()).update(bdrs)
+
+    return {k: sorted(bdrs) for k, bdrs in loop.items()}
 
 
 def find_edge_corner(mesh):

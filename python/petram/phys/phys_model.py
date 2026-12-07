@@ -1631,6 +1631,32 @@ class PhysModule(Phys):
             set(bdr_choice)), list(set(pnt_choice)), list(set(internal_bdr)),
         # return dom_choice, bdr_choice
 
+    def get_domain_bdr(self, mesh, domain_attrs):
+        """
+        Return exterior and internal boundary attributes of selected domains.
+        """
+        from collections import Counter
+
+        key = {1: 'line2vert', 2: 'surf2line', 3: 'vol2surf'}[self.dim]
+        connectivity = mesh.extended_connectivity[key]
+        if connectivity is None:
+            return [], []
+
+        incidence = {(int(domain), int(bdr))
+                     for domain in domain_attrs
+                     for bdr in connectivity.get(domain, [])}
+
+        from petram.mfem_config import use_parallel
+        if use_parallel:
+            from petram.helper.mpi_recipes import allgather
+            incidence = {pair for part in allgather(list(incidence))
+                         for pair in part}
+
+        counts = Counter(bdr for domain, bdr in incidence)
+        exterior_bdr = sorted(bdr for bdr, count in counts.items() if count == 1)
+        internal_bdr = sorted(bdr for bdr, count in counts.items() if count > 1)
+        return exterior_bdr, internal_bdr
+
     @property
     def metric(self):
         '''
