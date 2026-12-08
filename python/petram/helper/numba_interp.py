@@ -1,3 +1,11 @@
+#
+#  Numba-based interpolation routines for 1D, 2D, and 3D arrays
+#
+#  interpXd_nearest: nearest neighbor interpolation
+#  interpXd_linear: piecewise linear interpolation
+#  interpXd_cubic : cubic Hermite interpolation
+#  interpXd_cubics: cubic spline interpolation
+
 import numpy as np
 from numba import njit, float64, int32, types
 from numba.types import Array
@@ -310,7 +318,7 @@ def interp3d_cubic(x, y, z, p, x0, y0,  z0):
     if k == 1:
         pass
     elif k == size3 - 2:
-        i = size3 - 3
+        k = size3 - 3
     else:
         if z[k] > z0:
             k = k-1
@@ -343,6 +351,148 @@ def interp3d_cubic(x, y, z, p, x0, y0,  z0):
     d = f0
 
     return a*zz**3 + b*zz**2 + c*zz**1 + d
+
+# Construct spline coefficients using SciPy; return Numba value/gradient evaluators.
+def interp1d_cubics(x, p):
+    """
+    Return (f, fx) for a cubic spline through p[x].
+
+    Construct once in Python; call the returned functions from Python or
+    Numba with f(x0), fx(x0). Use not-a-knot boundary conditions and
+    end-polynomial extrapolation. Axes must increase and have at least two
+    points. The factory owns copies of the real float64 data it needs.
+    """
+    from scipy.interpolate import CubicSpline
+
+    spline = CubicSpline(x, p)
+    if spline.c.ndim != 2 or np.iscomplexobj(spline.c):
+        raise ValueError("p must be a real scalar field with shape (len(x),)")
+    knots = spline.x.copy()
+    coefficients = np.ascontiguousarray(spline.c)
+
+    @njit
+    def evaluate(x0):
+        i = min(max(np.searchsorted(knots, x0, side='right') - 1, 0), len(knots)-2)
+        u = x0 - knots[i]
+        c = coefficients[:, i]
+        return ((c[0]*u + c[1])*u + c[2])*u + c[3]
+
+    @njit
+    def derivative(x0):
+        i = min(max(np.searchsorted(knots, x0, side='right') - 1, 0), len(knots)-2)
+        u = x0 - knots[i]
+        c = coefficients[:, i]
+        return (3*c[0]*u + 2*c[1])*u + c[2]
+
+    return evaluate, derivative
+
+
+def interp2d_cubics(x, y, p):
+    """
+    Return (f, fx, fy) for a tensor-product cubic spline through p[y,x].
+
+    Each returned Numba function takes (x0, y0). Boundary conditions and
+    extrapolation follow interp1d_cubics. SciPy constructs coefficients once.
+    """
+    from scipy.interpolate import CubicSpline
+
+    p = np.asarray(p)
+    if p.shape != (len(y), len(x)) or np.iscomplexobj(p):
+        raise ValueError("p must be a real scalar field with shape (len(y), len(x))")
+    sx = CubicSpline(x, p.T, axis=0)
+    sy = CubicSpline(y, sx.c, axis=2)
+    xs, ys = sx.x.copy(), sy.x.copy()
+    coefficients = np.ascontiguousarray(sy.c.transpose(2, 0, 3, 1))
+
+    @njit
+    def evaluate(x0, y0):
+        i = min(max(np.searchsorted(xs, x0, side='right') - 1, 0), len(xs)-2)
+        j = min(max(np.searchsorted(ys, y0, side='right') - 1, 0), len(ys)-2)
+        u, v = x0-xs[i], y0-ys[j]
+        value, gx, gy = 0., 0., 0.
+        for a in range(4):
+            row, dy = 0., 0.
+            for b in range(4):
+                dy = dy*v + row
+                row = row*v + coefficients[a, b, i, j]
+            gx = gx*u + value
+            value = value*u + row
+            gy = gy*u + dy
+        return value, gx, gy
+
+    @njit
+    def value(x0, y0):
+        return evaluate(x0, y0)[0]
+
+    @njit
+    def derivative_x(x0, y0):
+        return evaluate(x0, y0)[1]
+
+    @njit
+    def derivative_y(x0, y0):
+        return evaluate(x0, y0)[2]
+
+    return value, derivative_x, derivative_y
+
+
+def interp3d_cubics(x, y, z, p):
+    """
+    Return (f, fx, fy, fz) for a cubic spline through p[z,y,x].
+
+    Each returned Numba function takes (x0, y0, z0). Boundary conditions and
+    extrapolation follow interp1d_cubics. SciPy constructs coefficients once.
+    """
+    from scipy.interpolate import CubicSpline
+
+    p = np.asarray(p)
+    if p.shape != (len(z), len(y), len(x)) or np.iscomplexobj(p):
+        raise ValueError("p must be a real scalar field with shape (len(z), len(y), len(x))")
+    sx = CubicSpline(x, p.transpose(2, 1, 0), axis=0)
+    sy = CubicSpline(y, sx.c, axis=2)
+    sz = CubicSpline(z, sy.c, axis=4)
+    xs, ys, zs = sx.x.copy(), sy.x.copy(), sz.x.copy()
+    coefficients = np.ascontiguousarray(sz.c.transpose(4, 2, 0, 5, 3, 1))
+
+    @njit
+    def evaluate(x0, y0, z0):
+        i = min(max(np.searchsorted(xs, x0, side='right') - 1, 0), len(xs)-2)
+        j = min(max(np.searchsorted(ys, y0, side='right') - 1, 0), len(ys)-2)
+        k = min(max(np.searchsorted(zs, z0, side='right') - 1, 0), len(zs)-2)
+        u, v, w = x0-xs[i], y0-ys[j], z0-zs[k]
+        value, gx, gy, gz = 0., 0., 0., 0.
+        for a in range(4):
+            row, dy, dz = 0., 0., 0.
+            for b in range(4):
+                column, column_dz = 0., 0.
+                for c in range(4):
+                    column_dz = column_dz*w + column
+                    column = column*w + coefficients[a, b, c, i, j, k]
+                dy = dy*v + row
+                row = row*v + column
+                dz = dz*v + column_dz
+            gx = gx*u + value
+            value = value*u + row
+            gy = gy*u + dy
+            gz = gz*u + dz
+        return value, gx, gy, gz
+
+    @njit
+    def value(x0, y0, z0):
+        return evaluate(x0, y0, z0)[0]
+
+    @njit
+    def derivative_x(x0, y0, z0):
+        return evaluate(x0, y0, z0)[1]
+
+    @njit
+    def derivative_y(x0, y0, z0):
+        return evaluate(x0, y0, z0)[2]
+
+    @njit
+    def derivative_z(x0, y0, z0):
+        return evaluate(x0, y0, z0)[3]
+
+    return value, derivative_x, derivative_y, derivative_z
 
 
 @njit

@@ -83,7 +83,7 @@ class pkglist_popup(wx.Menu):
     def __init__(self, parent):
         super(pkglist_popup, self).__init__()
         self.parent = parent
-        pkg = parent.packages[parent.selected_row]
+        pkg = parent.shown_packages[parent.selected_row]
 
         self.target_pkg = pkg
         if pkg["html_url"] == "?":
@@ -102,6 +102,11 @@ class pkglist_popup(wx.Menu):
             menus = [('Update', self.onUpdate, None),
                      ('Uninstall', self.onUninstall, None),
                      ('Recheck Repos...', self.onRecheck, None),]
+
+        if parent._hide_private:
+            menus.append(('Show private pkgs', self.parent.show_private, None))
+        else:
+            menus.append(('Hide private pkgs', self.parent.hide_private, None))
 
         BuildPopUpMenu(self, menus)
 
@@ -311,6 +316,9 @@ class dlg_packages(wx.Dialog):
         from petram.utils import get_user_config
 
         config = get_user_config()
+
+        self._hide_private = False
+
         self.repos = config["repos"]
 
         set_default_font()
@@ -392,7 +400,14 @@ class dlg_packages(wx.Dialog):
         else:
             pass
 
-        for k, p in enumerate(self.packages):
+        if self._hide_private:
+            pkgs = [pkg for pkg in self.packages if pkg['public'] == 'yes']
+        else:
+            pkgs = self.packages
+
+        self.grid.ClearGrid()
+
+        for k, p in enumerate(pkgs):
             self.grid.SetCellValue(k, 0, p['module'])
             self.grid.SetCellValue(k, 1, "yes" if p['version'] != "" else "no")
             self.grid.SetCellValue(k, 2, p['version'])
@@ -400,6 +415,9 @@ class dlg_packages(wx.Dialog):
             self.grid.SetCellValue(k, 4, p['html_url'])
             self.grid.SetCellValue(k, 5, p['latest'])
             self.grid.SetCellValue(k, 6, p['public'])
+
+        self.shown_packages = pkgs
+
         self.grid.AutoSizeColumns()
 
     def onCellSelected(self, evt):
@@ -419,6 +437,14 @@ class dlg_packages(wx.Dialog):
         self.selected_row = -1
         self.grid.ClearSelection()
         wx.CallAfter(self._myRefresh)
+
+    def hide_private(self, evt):
+        self._hide_private = True
+        self.do_recheck()
+
+    def show_private(self, evt):
+        self._hide_private = False
+        self.do_recheck()
 
     def onOK(self, evt):
         self.Close()
@@ -518,7 +544,8 @@ def run_package_env_checker(package_loc, parent=None):
                 address = package_loc[4:] if package_loc.startswith(
                     "git+") else package_loc
                 if address.startswith("git@github.com:"):
-                    address = "ssh://git@github.com/" + address[len("git@github.com:"):]
+                    address = "ssh://git@github.com/" + \
+                        address[len("git@github.com:"):]
                 parsed = urlsplit(address)
 
                 if (not package_loc.startswith("git+") and

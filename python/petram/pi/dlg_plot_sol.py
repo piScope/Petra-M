@@ -3148,7 +3148,7 @@ class DlgPlotSol(SimpleFramePlus):
                                              **kwargs)
         except BaseException:
             wx.CallAfter(dialog.showtraceback, parent=self,
-                         txt='Failed to evauate expression',
+                         txt='Failed to evaluate expression',
                          title='Error',
                          traceback=''.join(traceback.format_exception_only(
                              sys.exc_info()[0], sys.exc_info()[1])))
@@ -3255,7 +3255,7 @@ class DlgPlotSol(SimpleFramePlus):
                                              **kwargs)
         except BaseException:
             wx.CallAfter(dialog.showtraceback, parent=self,
-                         txt='Failed to evauate expression',
+                         txt='Failed to evaluate expression',
                          title='Error',
                          traceback=traceback.format_exc())
             wx.CallAfter(self.set_title_no_status)
@@ -3327,7 +3327,7 @@ class DlgPlotSol(SimpleFramePlus):
             return self.evaluators[key].eval_pointcloud(expr)
         except BaseException:
             wx.CallAfter(dialog.showtraceback, parent=self,
-                         txt='Failed to evauate expression',
+                         txt='Failed to evaluate expression',
                          title='Error',
                          traceback=traceback.format_exc())
             wx.CallAfter(self.set_title_no_status)
@@ -3420,7 +3420,7 @@ class DlgPlotSol(SimpleFramePlus):
         except BaseException:
             wx.CallAfter(dialog.showtraceback,
                          parent=self,
-                         txt='Failed to evauate expression',
+                         txt='Failed to evaluate expression',
                          title='Error',
                          traceback=traceback.format_exc())
 
@@ -3489,7 +3489,7 @@ class DlgPlotSol(SimpleFramePlus):
         except BaseException:
             wx.CallAfter(dialog.showtraceback,
                          parent=self,
-                         txt='Failed to evauate expression (integral)',
+                         txt='Failed to evaluate expression (integral)',
                          title='Error',
                          traceback=traceback.format_exc())
 
@@ -3540,7 +3540,7 @@ class DlgPlotSol(SimpleFramePlus):
         except BaseException:
             wx.CallAfter(dialog.showtraceback,
                          parent=self,
-                         txt='Failed to evauate expression (probe)',
+                         txt='Failed to evaluate expression (probe)',
                          title='Error',
                          traceback=traceback.format_exc())
 

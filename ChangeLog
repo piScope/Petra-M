@@ -1,8 +1,15 @@
         <<< Change Log >>>
+11/29/2026
+        * addec interp1d_cubics, interp2d_cubics and interp3d_cubics
+        ** they return interpolants of f(x) and df/dx (df/dy, df/dz) as
+        ** tuple. Interpolants are numba-compiled, suited to use in coefficients.
+
 11/14/2026
         * Direct solver interface, MUMPS, SuperLU, and STRUMPACK, are improved.
         ** Using distributed linear direct solvers requires to install additional 
            packages.
+        ** package installation runs scripts/install_env_check.py, if it is available.
+           this check is skipped if source is specified as compressed file.
 
 10/26/2026
         * Added shared TimeContext to synchronize time-dependent Variables,
