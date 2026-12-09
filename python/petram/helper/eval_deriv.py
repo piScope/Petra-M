@@ -51,7 +51,7 @@ def eval_curl(gfr, gfi = None):
        curl.Mult(gfi,  bi)
     else:
        bi = None
-    ### needs to return rts to prevent rts to be collected.
+    # Keep both the space and its finite-element collection alive.
     return br, bi, (rt_coll, rts)
  
 def eval_grad(gfr, gfi = None):
@@ -74,15 +74,15 @@ def eval_grad(gfr, gfi = None):
     grad.Assemble();
     grad.Finalize();
 
-    br   = GridFunction(rts)    
+    br   = GridFunction(nds)
     grad.Mult(gfr,  br)
     if gfi is not None:
-       bi = GridFunction(rts)           
+       bi = GridFunction(nds)
        grad.Mult(gfi,  bi)
     else:
        bi = None
-    ### needs to return rts to prevent rts to be collected.
-    return br, bi, (rt_coll, nds)
+    # Keep both the space and its finite-element collection alive.
+    return br, bi, (nd_coll, nds)
  
 def eval_div(gfr, gfi = None):
     '''
