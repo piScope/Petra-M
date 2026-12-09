@@ -2124,46 +2124,56 @@ class Engine(object):
         for mm in phys.walk():
             if not mm.enabled:
                 continue
+            
             for phys2 in phys_range:
                 names = phys2.dep_vars
+
+                
                 for kfes, name in enumerate(names):
                     if not mm.has_extra_DoF2(kfes, phys2, self.access_idx):
                         continue
-
+                    
+                    if mm.extra_has_crosscoupling():
+                        extra_names = [mm.extra_DoF_name2(i)
+                                       for i in range(mm.extra_names_len()) ]
+                    else:
+                        extra_names = [mm.extra_DoF_name2(kfes)]
                     dep_var = names[kfes]
-                    extra_name = mm.extra_DoF_name2(kfes)
-                    key = (extra_name, dep_var, kfes)
+                               
+                    for extra_name in extra_names:
+                        key = (extra_name, dep_var, kfes)
 
-                    if keys_to_update is not None and key not in keys_to_update:
-                        continue
+                        if keys_to_update is not None and key not in keys_to_update:
+                            continue
 
-                    gl_ess_tdof1, gl_ess_tdof2 = self.gl_ess_tdofs[name]
-                    gl_ess_tdof = gl_ess_tdof1 + gl_ess_tdof2
-                    tmp = mm.add_extra_contribution(self,
-                                                    ess_tdof=gl_ess_tdof,
-                                                    kfes=kfes,
-                                                    phys=phys2)
-                    if tmp is None:
-                        continue
+                        gl_ess_tdof1, gl_ess_tdof2 = self.gl_ess_tdofs[name]
+                        gl_ess_tdof = gl_ess_tdof1 + gl_ess_tdof2
+                        tmp = mm.add_extra_contribution(self,
+                                                        ess_tdof=gl_ess_tdof,
+                                                        kfes=kfes,
+                                                        extra_name=extra_name,
+                                                        phys=phys2)
+                        if tmp is None:
+                            continue
 
-                    if key in self.extras and keys_to_update is None:
-                        assert False, "extra with key= " + \
-                            str(key) + " already exists."
-                    self.extras[key] = tmp
-                    self.extras_mm[key] = mm.fullpath()
+                        if key in self.extras and keys_to_update is None:
+                            assert False, "extra with key= " + \
+                                str(key) + " already exists."
+                        self.extras[key] = tmp
+                        self.extras_mm[key] = mm.fullpath()
 
-                    if mm.no_t1_elimination() and len(mm.get_essential_idx(kfes)) > 0:
-                        idx1 = self.dep_var_offset(dep_var)
-                        idx2 = self.r_dep_var_offset(extra_name)
-                        tdofs, gtdofs = self.get_essential_tdof_for_node(
-                            mm, dep_var)
-                        self.no_t1_elimination.append(
-                            (idx1, idx2, tdofs, gtdofs))
+                        if mm.no_t1_elimination() and len(mm.get_essential_idx(kfes)) > 0:
+                            idx1 = self.dep_var_offset(dep_var)
+                            idx2 = self.r_dep_var_offset(extra_name)
+                            tdofs, gtdofs = self.get_essential_tdof_for_node(
+                                mm, dep_var)
+                            self.no_t1_elimination.append(
+                                (idx1, idx2, tdofs, gtdofs))
 
-                    if mm.no_t2_elimination():
-                        idx1 = self.dep_var_offset(extra_name)
-                        idx2 = self.r_dep_var_offset(dep_var)
-                        self.no_t2_elimination.append((idx1, idx2))
+                        if mm.no_t2_elimination():
+                            idx1 = self.dep_var_offset(extra_name)
+                            idx2 = self.r_dep_var_offset(dep_var)
+                            self.no_t2_elimination.append((idx1, idx2))
 
             if mm.has_extra_coupling():
                 extra_name, coupled_names = mm.extra_coupling_names()
@@ -2184,14 +2194,20 @@ class Engine(object):
                         continue
 
                     dep_var = names[kfes]
-                    extra_name = mm.extra_DoF_name2(kfes)
-                    key = (extra_name, dep_var, kfes)
+                    if mm.extra_has_crosscoupling():
+                        extra_names = [mm.extra_DoF_name2(i)
+                                       for i in range(mm.extra_names_len()) ]
+                    else:
+                        extra_names = [mm.extra_DoF_name2(kfes)]
+                    
+                    for extra_name in extra_names:
+                        key = (extra_name, dep_var, kfes)
 
-                    if mm.update_flag:
-                        if mode == 'B' and mm.check_extra_update('B'):
-                            updated_name.append(key)
-                        if mode == 'M' and mm.check_extra_update('M'):
-                            updated_name.append(key)
+                        if mm.update_flag:
+                            if mode == 'B' and mm.check_extra_update('B'):
+                                updated_name.append(key)
+                            if mode == 'M' and mm.check_extra_update('M'):
+                                updated_name.append(key)
         return updated_name
 
     def extra_update_check_M(self, phys, phys_range):
@@ -2371,21 +2387,27 @@ class Engine(object):
                 ifes = self.r_ifes(dep_name)
                 x = self.r_x[ifes]
 
-                T1 = self.t1_2_T1(t1, x)
-                T2 = self.t2_2_T2(t2, x)
+                
+                
 
-                if r1 != -1:
+                if r1 != -1 and t1 is not None:
+                    T1 = self.t1_2_T1(t1, x)
                     M[k][r1, c1] = T1 if M[k][r1, c1] is None else M[k][r1, c1]+T1
-                M[k][r, c] = T2 if M[k][r, c] is None else M[k][r, c]+T2
+                if t2 is not None:
+                    T2 = self.t2_2_T2(t2, x)                  
+                    M[k][r, c] = T2 if M[k][r, c] is None else M[k][r, c]+T2
                 # M[k][r,r] = t3 if M[k][r,r] is None else M[k][r,r]+t3
-                M[k][r, c1] = t3 if M[k][r, c1] is None else M[k][r, c1]+t3
+                if t3 is not None:
+                    M[k][r, c1] = t3 if M[k][r, c1] is None else M[k][r, c1]+t3
 
             for extra_name1, extra_name2 in self.cextras.keys():
                 r = self.dep_var_offset(extra_name1)
                 c = self.r_dep_var_offset(extra_name2)
                 t1, t2 = self.cextras[(extra_name1, extra_name2)]
-                M[k][r, c] = t1 if M[k][r, c] is None else M[k][r, c]+t1
-                M[k][c, r] = t2 if M[k][c, r] is None else M[k][c, r]+t2
+                if t1 is not None:
+                    M[k][r, c] = t1 if M[k][r, c] is None else M[k][r, c]+t1
+                if t2 is not None:
+                    M[k][c, r] = t2 if M[k][c, r] is None else M[k][c, r]+t2
 
             # print("aux", k, self.aux_ops.keys())
             for key in self.aux_ops.keys():
@@ -2427,7 +2449,9 @@ class Engine(object):
                 continue
 
             t1, t2, t3, t4, t5 = self.extras[(extra_name, dep_name, kfes)]
-            B[r] = t4
+
+            if t4 is not None:
+                B[r] = t4 if B[r] is None else B[r]+t4
 
     def fill_X_block(self, X):
         from petram.helper.formholder import convertElement
@@ -3059,14 +3083,17 @@ class Engine(object):
             t1, t2, t3, t4, t5 = self.extras[(extra_name, dep_name, kfes)]
             mm_path = self.extras_mm[(extra_name, dep_name, kfes)]
             mm = self.model[mm_path]
-            ret[extra_name] = {}
+            
+            if extra_name not in ret:
+                ret[extra_name] = {}
+    
             if mm.extra_diagnostic_print:
                 print_flag.append(extra_name)
 
             if not t5:
                 continue
             if data is not None:
-                ret[extra_name][mm.extra_DoF_name2(kfes)] = data.toarray()
+                ret[extra_name][extra_name] = data.toarray()
             else:
                 pass
             '''
@@ -4157,10 +4184,16 @@ class Engine(object):
                                 continue
                             if not mm.has_extra_DoF2(k, phys2, j):
                                 continue
+                            
+                            if mm.extra_has_crosscoupling():
+                                extra_names = [mm.extra_DoF_name2(i)
+                                               for i in range(mm.extra_names_len()) ]
+                            else:
+                                extra_names = [mm.extra_DoF_name2(k)]
 
-                            name = mm.extra_DoF_name2(k)
-                            if not name in extra_vars:
-                                extra_vars.append(name)
+                            for name in extra_names:
+                                if not name in extra_vars:
+                                    extra_vars.append(name)
             dep_vars.extend(extra_vars)
             isFesvars.extend([False]*len(extra_vars))
 

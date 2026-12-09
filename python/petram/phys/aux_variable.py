@@ -283,9 +283,9 @@ class AUX_Variable(Phys):
         vt.preprocess_params(self)
 
     def add_extra_contribution(self, engine, ess_tdof=None,
-                               kfes=0, phys=None):
+                               kfes=0, phys=None, **kwargs):
+        
         dprint1("Add Extra contribution : " + self.name())
-        range = self.get_root_phys().dep_vars[kfes]
 
         diag, rhs_vec = self.vt_diag_rhs.make_value_or_expression(self)
 
@@ -301,11 +301,17 @@ class AUX_Variable(Phys):
             diag = np.atleast_1d(eval(diag, g, l)).flatten()
             dprint1("diag after evaluation", diag)
 
+        is_first = True
         for i, key in enumerate(self.aux_connection):
             if len(self._vt_array) < i+1:
                 self._add_vt_array(str(key))
+            if i != 0:
+                is_first = False
             opr1, opr2 = self._vt_array[i].make_value_or_expression(self)
-
+            phys_name, kkfes = self.aux_connection[key]
+            if (phys.name() == phys_name) and (kfes == kkfes):
+                break
+            
         t1 = None
         t2 = None
         t3 = None
@@ -339,6 +345,9 @@ class AUX_Variable(Phys):
 
         if diag_size < 0:
             diag_size = len(np.atleast_1d(rhs_vec))
+
+        if not is_first:
+            return (t2, t1, None, None, False)
 
         from mfem.common.chypre import IdentityPyMat, Array2PyVec
         if diag is not None:

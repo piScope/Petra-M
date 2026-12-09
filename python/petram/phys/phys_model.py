@@ -483,7 +483,13 @@ class Phys(Model, Vtable_mixin, NS_mixin):
 
     def get_extra_NDoF(self, kfes=0):
         return 0
-
+    
+    def extra_names_len(self):
+        return 1
+    
+    def extra_has_crosscoupling(self):
+        return False
+        
     def has_extra_DoF(self, kfes=0):
         return False
 
