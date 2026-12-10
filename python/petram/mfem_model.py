@@ -15,6 +15,7 @@ dprint1, dprint2, dprint3 = debug.init_dprints('MFEMModel')
 has_addon_access = "none"
 has_cluster_access = False
 
+
 class MFEM_GeneralRoot(Model, NS_mixin):
     can_delete = False
     has_2nd_panel = True
@@ -59,11 +60,9 @@ class MFEM_GeneralRoot(Model, NS_mixin):
                 ["mesh generator", self.mesh_gen, 0, {}],
                 ["DWC object", "", 0, {}],]
 
-
     def get_panel1_value(self):
         return (self.debug_level, None, self.time_variable,
                 self.geom_gen, self.mesh_gen, self.dwc_object_name,)
-
 
     def import_panel1_value(self, v):
 
@@ -73,23 +72,27 @@ class MFEM_GeneralRoot(Model, NS_mixin):
             from petram.helper.variables import Variable
 
             if name is None:
-               name = self.time_variable
+                name = self.time_variable
             if not isinstance(name, str) or not name.isidentifier() or keyword.iskeyword(name):
-                raise ValueError("The time variable must be a valid Python identifier: " + repr(name))
+                raise ValueError(
+                    "The time variable must be a valid Python identifier: " + repr(name))
 
             root = self.root()
             if 'Phys' in root:
                 for phys in root['Phys'].values():
                     if phys.is_enabled() and name in [x.strip() for x in phys.ind_vars.split(',')]:
-                        raise ValueError("The time variable conflicts with a spatial coordinate: " + name)
+                        raise ValueError(
+                            "The time variable conflicts with a spatial coordinate: " + name)
 
             variables = getattr(root, '_variables', {})
             if isinstance(variables.get(name), Variable):
-                raise ValueError("The time variable conflicts with a Variable: " + name)
+                raise ValueError(
+                    "The time variable conflicts with a Variable: " + name)
             for node in root.walk():
                 namespace = getattr(node, '_global_ns', None)
                 if namespace is not None and isinstance(namespace.get(name), Variable):
-                    raise ValueError("The time variable conflicts with a Variable: " + name)
+                    raise ValueError(
+                        "The time variable conflicts with a Variable: " + name)
             return name
 
         self.debug_level = v[0]
@@ -341,9 +344,15 @@ class MFEM_PhysRoot(Model):
                             # if not phys2.enabled: continue
                             if not mm.has_extra_DoF2(k, phys2, j):
                                 continue
-                            name = mm.extra_DoF_name2(k)
-                            if not name in extra_vars:
-                                extra_vars.append(name)
+                            if mm.extra_has_crosscoupling():
+                                extra_names = [mm.extra_DoF_name2(i)
+                                               for i in range(mm.extra_names_len())]
+                            else:
+                                extra_names = [mm.extra_DoF_name2(kfes)]
+
+                            for name in extra_names:
+                                if not name in extra_vars:
+                                    extra_vars.append(name)
 
             dep_vars.extend(extra_vars)
         return dep_vars
