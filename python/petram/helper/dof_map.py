@@ -115,6 +115,9 @@ def get_edge_mode(dim, sdim):
             mode1 = 'Bdr'
         if dim == 1:
             mode1 = 'Dom'
+    elif sdim == 1:
+        if dim == 1:
+            mode1 = 'Dom'
     if mode1 == '':
         assert False, "not supported dim/sdim "+str(dim)+'/'+str(sdim)
     return mode1

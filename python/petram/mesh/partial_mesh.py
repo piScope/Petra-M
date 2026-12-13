@@ -294,7 +294,11 @@ def edge(mesh, in_attr, filename='', precision=8):
         mode = 'bdr', 'vertex'
     elif sdim == 2 and dim == 2:
         mode = 'bdr', 'vertex'
+    elif sdim == 3 and dim == 1:
+        mode = 'dom', 'vertex'        
     elif sdim == 2 and dim == 1:
+        mode = 'dom', 'vertex'
+    elif sdim == 1 and dim == 1:
         mode = 'dom', 'vertex'
     else:
         assert False, "unsupported mdoe: " + str(sdim) + "/" + str(dim)
