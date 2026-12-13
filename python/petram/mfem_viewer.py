@@ -1,4 +1,3 @@
-from ifigure.widgets.canvas.ifigure_canvas import ifigure_canvas
 '''
    Viewer/Editor of Petra-M model
 
@@ -15,6 +14,8 @@ from ifigure.widgets.book_viewer import BookViewer
 from ifigure.utils.cbook import BuildMenu
 import ifigure.widgets.dialog as dialog
 import ifigure.events
+from ifigure.widgets.canvas.ifigure_canvas import ifigure_canvas
+
 from petram.pi.dlg_progressbar import progressbar
 
 import petram
