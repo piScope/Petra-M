@@ -16,11 +16,8 @@ def make_new_sol(model):
     return folder
 
 
-def save_model(model, path, meshfile_relativepath=False, do_preprocess = False):
+def save_model(model, path, meshfile_relativepath=False):
     od = model.param.eval('mfem_model')
-    if do_preprocess:
-        model.scripts.helpers.rebuild_ns()        
-        engine.run_preprocess(model.namespaces, model.datasets)
     od.save_to_file(path, meshfile_relativepath=meshfile_relativepath)
     model.variables.setvar('modelfile_path', path)
 

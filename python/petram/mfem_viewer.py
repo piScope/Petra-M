@@ -1135,7 +1135,7 @@ class MFEMViewer(BookViewer):
 
     def onSaveModel(self, evt):
         from ifigure.widgets.dialog import write
-        from petram.mesh.mesh_model import MeshFile
+
         path = write(parent=self,
                      message='Enter model file name',
                      wildcard='*.pmfm')
@@ -1143,7 +1143,75 @@ class MFEMViewer(BookViewer):
             return
 
         from petram.pi.run_petram import save_model
-        save_model(self.model, path)
+        try:
+            self._prepare_model_export()
+            save_model(self.model, path)
+
+        except Exception:
+            dialog.showtraceback(parent=self,
+                                 txt='Failed to export model to ' + path,
+                                 title='Error',
+                                 traceback=traceback.format_exc())
+
+    def _prepare_model_export(self):
+        """
+        Refresh saved namespace inputs without evaluating namespace code.
+        """
+        editor = wx.GetApp().TopWindow.script_editor
+        modified = {os.path.realpath(path)
+                    for path, page in zip(editor.file_list, editor.page_list)
+                    if page.GetModify()}
+
+        for node in self.mfem_model.walk():
+            if not node.has_ns() or node.get_ns_name() is None:
+                continue
+
+            name = node.get_ns_name()
+            script = self.model.namespaces.get_child(name=name + '_ns')
+            if script is None or not os.path.isfile(script.path2fullpath()):
+                raise ValueError('Namespace source is missing: ' + name)
+
+            if os.path.realpath(script.path2fullpath()) in modified:
+                raise ValueError('Save namespace script before exporting: ' +
+                                 script.path2fullpath())
+
+            if self.model.datasets.get_child(name=name + '_data') is None:
+                raise ValueError('Namespace dataset is missing: ' + name)
+
+        self.engine.preprocess_ns(self.model.namespaces, self.model.datasets)
+
+    def _check_model_export_directory(self, path):
+        """
+        Reject cleanup that would delete project files or model inputs.
+        """
+        from petram.mesh.mesh_model import MeshFile
+
+        destination = os.path.realpath(path)
+        project = os.path.realpath(self.model.get_root_parent().owndir())
+        if os.path.commonpath((destination, project)) in (destination, project):
+            raise ValueError('Export cleanup overlaps the active project: ' +
+                             project + '\nSelect a separate export folder.')
+        protected = []
+        for name, script in self.model.namespaces.get_children():
+            protected.append(script.path2fullpath())
+
+        for node in self.mfem_model.walk():
+            if isinstance(node, MeshFile) and node.path:
+                protected.append(node.get_real_path())
+            if hasattr(node, 'cad_file') and node.cad_file:
+                protected.append(node.cad_file)
+
+        for source in protected:
+            # Check both the link entry and its target: cleanup removes the
+            # former even when the actual input lives outside the directory.
+            source = os.path.abspath(os.path.expanduser(os.path.expandvars(source)))
+            entry = os.path.join(os.path.realpath(os.path.dirname(source)),
+                                 os.path.basename(source))
+            for candidate in (entry, os.path.realpath(source)):
+                if os.path.commonpath((destination, candidate)) == destination:
+                    raise ValueError('Export cleanup would remove project files '
+                                     'or model inputs: ' + source +
+                                     '\nSelect a separate export folder.')
 
     def onSaveModelS(self, evt):
         from ifigure.widgets.dialog import writedir
@@ -1151,13 +1219,47 @@ class MFEMViewer(BookViewer):
                         message='Directory to write')
         if not path:
             return
-        m = self.mfem_model
-        m.recored_pkg_versions()
+        path = os.path.abspath(path)
+        cleanup_started = False
+
         try:
+            entries = os.listdir(path)
+            if entries:
+                self._check_model_export_directory(path)
+
+                answer = dialog.message(
+                    parent=self,
+                    message='The export directory is not empty. Delete all '
+                    'files and subfolders in the following directory and '
+                    'export the model?\n\n' + path,
+                    title='Clean export directory?', style=4,
+                    icon=wx.ICON_WARNING | wx.NO_DEFAULT)
+                if answer != 'yes':
+                    return
+
+            self._prepare_model_export()
+            m = self.mfem_model
+            m.recored_pkg_versions()
+
+            if entries:
+                import shutil
+                cleanup_started = True
+                for name in os.listdir(path):
+                    target = os.path.join(path, name)
+                    if os.path.islink(target) or not os.path.isdir(target):
+                        os.unlink(target)
+                    else:
+                        shutil.rmtree(target)
+
             m.generate_script(dir=path)
-        except:
+
+        except Exception:
+            message = 'Failed to export model to ' + path
+            if cleanup_started:
+                message += ('\nCleanup started; the directory may be empty or '
+                            'contain only part of the export.')
             dialog.showtraceback(parent=self,
-                                 txt='Failed to evauate expression',
+                                 txt=message,
                                  title='Error',
                                  traceback=traceback.format_exc())
 
