@@ -834,7 +834,12 @@ class MFEMViewer(BookViewer):
             err, exception = self.engine.run_config()
             if err != 0:
                 assert False, "error in run_config"
+            # Weak-form editor panels need mesh mappings before a solve or edit.
+            self.engine.assign_phys_pp_sel_index()
+            self.engine.run_mesh_extension_prep(reset=True)
+            self.engine.assign_sel_index()
         except:
+            exception = traceback.format_exc()
             dialog.showtraceback(parent=self,
                                  txt='Error during run_config after loading mesh',
                                  title='Error (run_config)',
