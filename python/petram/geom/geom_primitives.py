@@ -6,6 +6,7 @@
    geometry generation routine
 
 '''
+import os
 import numpy as np
 from collections import defaultdict
 
@@ -15,6 +16,7 @@ from petram.geom.gmsh_geom_model import use_gmsh_api
 from petram.geom.gmsh_geom_model import get_geom_key
 from petram.geom.gmsh_geom_model import GmshPrimitiveBase as GeomPB
 from petram.phys.vtable import VtableElement, Vtable
+from petram.utils import expand_model_path, PATH_KEYWORDS_HELP
 
 
 import petram.debug as debug
@@ -2734,6 +2736,14 @@ class healCAD(ImportBase):
 class CADImport(ImportBase):
     vt = Vtable(tuple())
 
+    def get_datasource_path(self):
+        """
+        Return the STEP/IGES input filename for export protection.
+        """
+        if not self.cad_file:
+            return None
+        return os.path.abspath(expand_model_path(self.cad_file, self.root()))
+
     def panel1_param(self):
         from wx import BU_EXACTFIT
         # b1 = {"label": "S", "func": self.onBuildBefore,
@@ -2781,11 +2791,12 @@ class CADImport(ImportBase):
         self.import_unit = v[5]
 
     def panel1_tip(self):
-        return [None, None, None]
+        return [None, PATH_KEYWORDS_HELP, None]
 
     def add_geom_sequence(self, geom):
         gui_name = self.fullname()
-        gui_param = (self.cad_file, self.use_fix, self.use_fix_param,
+        gui_param = (expand_model_path(self.cad_file, self.root()),
+                     self.use_fix, self.use_fix_param,
                      self.use_fix_tol, self.use_fix_rescale,
                      self.highestdimonly, self.import_unit)
         geom_name = self.__class__.__name__
@@ -2801,6 +2812,14 @@ class CADImport(ImportBase):
 
 class BrepImport(ImportBase):
     vt = Vtable(tuple())
+
+    def get_datasource_path(self):
+        """
+        Return the BREP input filename for export protection.
+        """
+        if not self.cad_file:
+            return None
+        return os.path.abspath(expand_model_path(self.cad_file, self.root()))
 
     def panel1_param(self):
         from wx import BU_EXACTFIT
@@ -2844,11 +2863,12 @@ class BrepImport(ImportBase):
         self.highestdimonly = bool(v[4])
 
     def panel1_tip(self):
-        return [None, None, None]
+        return [None, PATH_KEYWORDS_HELP, None]
 
     def add_geom_sequence(self, geom):
         gui_name = self.fullname()
-        gui_param = (self.cad_file, self.use_fix, self.use_fix_param,
+        gui_param = (expand_model_path(self.cad_file, self.root()),
+                     self.use_fix, self.use_fix_param,
                      self.use_fix_tol, self.use_fix_rescale,
                      self.highestdimonly,)
         geom_name = self.__class__.__name__

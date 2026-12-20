@@ -43,6 +43,7 @@ class MFEM_GeneralRoot(Model, NS_mixin):
         v['trim_debug_print'] = 'on'
         v['warning_control'] = 'once'
         v['time_variable'] = 't'
+        v['model_source'] = ''
         super(MFEM_GeneralRoot, self).attribute_set(v)
         return v
 
@@ -58,11 +59,13 @@ class MFEM_GeneralRoot(Model, NS_mixin):
                 ["time variable", self.time_variable, 0, {}],
                 ["geom generator", self.geom_gen, 0, {}],
                 ["mesh generator", self.mesh_gen, 0, {}],
-                ["DWC object", "", 0, {}],]
+                ["DWC object", "", 0, {}],
+                ["model source", self.model_source, 0, {}],]
 
     def get_panel1_value(self):
         return (self.debug_level, None, self.time_variable,
-                self.geom_gen, self.mesh_gen, self.dwc_object_name,)
+                self.geom_gen, self.mesh_gen, self.dwc_object_name,
+                self.model_source,)
 
     def import_panel1_value(self, v):
 
@@ -104,6 +107,7 @@ class MFEM_GeneralRoot(Model, NS_mixin):
         self.geom_gen = v[3]
         self.mesh_gen = v[4]
         self.dwc_object_name = str(v[5])
+        self.model_source = str(v[6])
         import petram.debug
         petram.debug.debug_default_level = int(self.debug_level)
 

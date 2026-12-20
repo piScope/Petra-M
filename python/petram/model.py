@@ -217,6 +217,12 @@ class Model(RestorableOrderedDict):
     def get_info_str(self):
         return ""
 
+    def get_datasource_path(self):
+        """
+        Return the external input filename to protect during export, or None.
+        """
+        return None
+
     def get_hook(self):
         if not hasattr(self, '_hook'):
             self._hook = None
@@ -1336,6 +1342,7 @@ def load_model_script(path):
     """
     Import a Python model script and return its make_model() result.
     """
+    path = os.path.realpath(path)
     spec = importlib.util.spec_from_file_location("petram.user_model", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -1343,9 +1350,8 @@ def load_model_script(path):
 
 
 def load_model_json(path):
-    """Load a model tree from a trusted JSON model description.
-
-    This restores the model object and its represented attributes only. 
+    """
+    Restore a model tree and its saved settings from trusted JSON.
     """
     filename = path
 
@@ -1453,4 +1459,5 @@ def load_model_json(path):
         raise ValueError("{}: model: failed to construct root class {}: {}".format(
             filename, root_data['class'], exc)) from exc
     restore_node(root_data, model, root_data['name'])
+
     return model

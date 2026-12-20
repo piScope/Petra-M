@@ -509,11 +509,13 @@ class MFEMViewer(BookViewer):
                 'Model file not found', wx.OK | wx.ICON_ERROR, self)
 
     def _open_model_entry(self, path, json_model, evt):
-        directory = os.path.dirname(os.path.realpath(path))
+
         import shutil
         import ifigure.utils.pickle_wrapper as pickle
         from ifigure.mto.py_code import PyData
         from petram.pi.petram_py_script import PetraMPyScript
+
+        directory = os.path.dirname(os.path.realpath(path))
         try:
             print("loading", path)
             if json_model:
@@ -522,6 +524,8 @@ class MFEMViewer(BookViewer):
             else:
                 from petram.model import load_model_script
                 model = load_model_script(path)
+            if 'General' in model:
+                model['General'].model_source = directory
         except:
             print(path)
             dialog.showtraceback(parent=self,
@@ -1189,8 +1193,6 @@ class MFEMViewer(BookViewer):
         """
         Reject cleanup that would delete project files or model inputs.
         """
-        from petram.mesh.mesh_model import MeshFile
-
         destination = os.path.realpath(path)
         project = os.path.realpath(self.model.get_root_parent().owndir())
         if os.path.commonpath((destination, project)) in (destination, project):
@@ -1201,10 +1203,9 @@ class MFEMViewer(BookViewer):
             protected.append(script.path2fullpath())
 
         for node in self.mfem_model.walk():
-            if isinstance(node, MeshFile) and node.path:
-                protected.append(node.get_real_path())
-            if hasattr(node, 'cad_file') and node.cad_file:
-                protected.append(node.cad_file)
+            source = node.get_datasource_path()
+            if source is not None:
+                protected.append(source)
 
         for source in protected:
             # Check both the link entry and its target: cleanup removes the
@@ -1219,11 +1220,16 @@ class MFEMViewer(BookViewer):
                                      '\nSelect a separate export folder.')
 
     def onSaveModelS(self, evt):
-        from ifigure.widgets.dialog import writedir
-        path = writedir(parent=self,
-                        message='Directory to write')
-        if not path:
-            return
+        chooser = wx.DirDialog(
+            self, message='Directory to write',
+            defaultPath=os.path.expanduser(os.path.expandvars(
+                self.mfem_model['General'].model_source)))
+        try:
+            if chooser.ShowModal() != wx.ID_OK:
+                return
+            path = chooser.GetPath()
+        finally:
+            chooser.Destroy()
         path = os.path.abspath(path)
         cleanup_started = False
 
@@ -1256,7 +1262,13 @@ class MFEMViewer(BookViewer):
                     else:
                         shutil.rmtree(target)
 
-            m.generate_script(dir=path)
+            previous_source = m['General'].model_source
+            m['General'].model_source = path
+            try:
+                m.generate_script(dir=path)
+            except Exception:
+                m['General'].model_source = previous_source
+                raise
 
         except Exception:
             message = 'Failed to export model to ' + path

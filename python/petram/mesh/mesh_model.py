@@ -2,14 +2,10 @@ import petram.debug
 from petram.mfem_config import use_parallel
 from petram.namespace_mixin import NS_mixin
 from petram.model import Model
+from petram.utils import expand_model_path, PATH_KEYWORDS_HELP
 import os
 import numpy as np
-import mfem
 from abc import abstractmethod
-
-PyMFEM_PATH = os.path.dirname(os.path.dirname(mfem.__file__))
-PetraM_PATH = os.getenv("PetraM")
-HOME = os.path.expanduser("~")
 
 
 if use_parallel:
@@ -473,10 +469,7 @@ class MeshFile(MeshGenerator):
             self._mesh_char = ''
         wc = "ANY|*|MFEM|*.mesh|GMSH|*.gmsh"
         p1 = [["Path", self.path, 45, {'wildcard': wc}],
-              ["",
-               "note: ~ and environmental variables are expanded. \n    In addition, {petram}=$PetraM, {mfem}=PyMFEM, \n     {home}=~ ,{model}=project file dir.",
-               2,
-               None],
+              ["", PATH_KEYWORDS_HELP, 2, None],
               [None, self.generate_edges == 1,
                3, {"text": "Generate edges"}],
               [None, self.refine == 1, 3, {"text": "Refine"}],
@@ -523,6 +516,14 @@ class MeshFile(MeshGenerator):
         self.path = self._path_bk
         self._path_bk = ''
 
+    def get_datasource_path(self):
+        """
+        Return the specified mesh input file, excluding generated meshes.
+        """
+        if not self.path:
+            return None
+        return os.path.abspath(self.get_real_path())
+
     def get_real_path(self):
         path = str(self.path)
 
@@ -534,18 +535,7 @@ class MeshFile(MeshGenerator):
                     continue
                 if hasattr(parent[key], 'get_meshfile_path'):
                     return parent[key].get_meshfile_path()
-        import os
-        path = os.path.expanduser(path)
-        path = os.path.expandvars(path)
-
-        if path.find('{mfem}') != -1:
-            path = path.replace('{mfem}', PyMFEM_PATH)
-        if path.find('{petram}') != -1:
-            path = path.replace('{petram}', PetraM_PATH)
-        if path.find('{home}') != -1:
-            path = path.replace('{home}', HOME)
-        if path.find('{model}') != -1:
-            path = path.replace('{model}', str(self.root().model_path))
+        path = expand_model_path(path, self.root())
 
         if not os.path.isabs(path):
             dprint2("meshfile relative path mode")

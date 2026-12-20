@@ -342,3 +342,35 @@ def pm_panel_param(mm, label):
     ll1 = [label, "S", 4,
            {"style": CB_READONLY, "choices": names}]
     return ll1
+
+#
+#  path expansion utilities
+#
+PATH_KEYWORDS_HELP = (
+    '~ and environment variables are expanded.\n'
+    '{petram}=$PetraM, {mfem}=PyMFEM, {home}=home directory,\n'
+    '{model}=project file directory, {source}=General model source directory.')
+
+
+def expand_model_path(path, model):
+    """
+    Expand input-path keywords without changing the saved expression.
+    """
+    path = os.path.expanduser(os.path.expandvars(path))
+    if '{mfem}' in path:
+        import mfem
+        path = path.replace('{mfem}', os.path.dirname(os.path.dirname(mfem.__file__)))
+    if '{petram}' in path:
+        path = path.replace('{petram}', os.getenv('PetraM'))
+    if '{home}' in path:
+        path = path.replace('{home}', os.path.expanduser('~'))
+    if '{model}' in path:
+        path = path.replace('{model}', str(model.model_path))
+    if '{source}' in path:
+        source = model['General'].model_source
+        if not source:
+            raise ValueError('General.model_source is empty; cannot resolve {source}: '
+                             + path)
+        source = os.path.abspath(os.path.expanduser(os.path.expandvars(source)))
+        path = os.path.abspath(path.replace('{source}', source))
+    return path
