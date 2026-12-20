@@ -20,6 +20,12 @@ else:
 dprint1, dprint2, dprint3 = petram.debug.init_dprints('MeshModel')
 
 
+class GeneratedMeshNotFound(FileNotFoundError):
+    """
+    An internal mesh generator has no available output file yet.
+    """
+
+
 def format_mesh_characteristic(mesh):
     h_min = mfem.doublep()
     h_max = mfem.doublep()
@@ -506,11 +512,8 @@ class MeshFile(MeshGenerator):
 
         try:
             self.path = os.path.basename(self.get_real_path())
-        except AssertionError as error:
-            if error.args[0].startswith("Mesh file does not exist :"):
-                pass
-        except BaseException:
-            raise
+        except GeneratedMeshNotFound:
+            pass
 
     def restore_fullpath(self):
         self.path = self._path_bk

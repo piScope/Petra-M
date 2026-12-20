@@ -1,6 +1,6 @@
 from petram.mfem_config import use_parallel
 from petram.phys.vtable import VtableElement, Vtable, Vtable_mixin
-from petram.mesh.mesh_model import Mesh
+from petram.mesh.mesh_model import Mesh, GeneratedMeshNotFound
 
 import tempfile
 import os
@@ -887,4 +887,4 @@ class GmshMesh(GMeshTop, Vtable_mixin):
             dprint1("gmsh file path", path)
             return path
 
-        assert False, "Mesh file does not exist : " + path
+        raise GeneratedMeshNotFound("Mesh file does not exist : " + path)

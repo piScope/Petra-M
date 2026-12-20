@@ -127,6 +127,7 @@ class MFEMViewerCanvas(ifigure_canvas):
 
 class MFEMViewer(BookViewer):
     def __init__(self, *args, **kargs):
+        self.headless = kargs.pop('headless', False)
         kargs['isattachable'] = False
         kargs['isinteractivetarget'] = False
         kargs['ismultipage'] = False
@@ -218,7 +219,6 @@ class MFEMViewer(BookViewer):
         if self.model.variables.getvar('mesh') is None:
             try:
                 self.load_mesh()
-                self.engine.run_mesh_extension_prep(reset=True)
             except:
                 dialog.showtraceback(parent=self,
                                      txt='mesh file load error',
@@ -560,6 +560,7 @@ class MFEMViewer(BookViewer):
                 obj.setvar(data)
 
         self.mfem_model = model
+        self._clear_model_display()
 
         # Fresh script/JSON models have no evaluated runtime namespaces yet.
         # Mesh generators evaluate their parameters in those namespaces.
@@ -572,7 +573,6 @@ class MFEMViewer(BookViewer):
                                  traceback=traceback.format_exc())
             return
 
-        self.cla()
         self.load_mesh()
 
         if self.editdlg is not None:
@@ -800,7 +800,21 @@ class MFEMViewer(BookViewer):
 
         dlg.Destroy()
 
+    def _clear_model_display(self):
+        """
+        Discard the previous model's mesh and cached display data.
+        """
+        self.model.variables.setvar('mesh', None)
+        self._figure_data = {}
+        self._s_v_loop = {}
+        self._is_mfem_geom_fig = False
+        self._view_mode = ''
+        self._view_mode_group = ''
+        self.cla()
+
     def load_mesh(self):
+        from petram.mesh.mesh_model import GeneratedMeshNotFound
+
         if self.engine is None:
             self.start_engine()
         od = self.mfem_model
@@ -809,6 +823,7 @@ class MFEMViewer(BookViewer):
         projfile = wx.GetApp().TopWindow.proj.getvar('filename')
         if projfile is not None:
             od.model_path = os.path.dirname(projfile)
+        od.set_root_path(self.model.owndir())
         self.engine.set_model(od)
         try:
             cdir = os.getcwd()
@@ -818,22 +833,31 @@ class MFEMViewer(BookViewer):
 
         try:
             err = -1
-            os.chdir(self.model.owndir())
             try:
+                os.chdir(self.model.owndir())
                 self.engine.run_mesh(skip_refine=True)
-            except:
-                exception = traceback.format_exc()
-                assert False, "error in run_mesh"
-            mesh = self.engine.get_mesh()
-            self.model.variables.setvar('mesh', mesh)
-            os.chdir(cdir)
-
+                mesh = self.engine.get_mesh()
+                self.model.variables.setvar('mesh', mesh)
+            finally:
+                os.chdir(cdir)
+        except GeneratedMeshNotFound:
+            self.engine.initialize_datastorage()
+            self._clear_model_display()
+            if not self.headless:
+                dialog.message(
+                    parent=self, title='Mesh not generated',
+                    message='Mesh has not been generated. Finalize Geometry/Mesh and Reload Mesh',
+                    icon=wx.ICON_INFORMATION)
+            return
         except:
-            os.chdir(cdir)
+            exception = traceback.format_exc()
+            self.engine.initialize_datastorage()
+            self._clear_model_display()
             dialog.showtraceback(parent=self,
                                  txt='Mesh load error',
                                  title='Error (Load Mesh)',
                                  traceback=exception)
+            return
         try:
             err, exception = self.engine.run_config()
             if err != 0:
@@ -848,6 +872,7 @@ class MFEMViewer(BookViewer):
                                  txt='Error during run_config after loading mesh',
                                  title='Error (run_config)',
                                  traceback=exception)
+            return
 
         if err != -1:
             self.plot_mfem_geom()

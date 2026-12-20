@@ -49,14 +49,15 @@ class PetraMHelper(object):
         print("MFEM:", mfem.__version__)
 
 
-def petram(reload_scripts=True, addon="none", cluster=False):
-    '''
+def petram(reload_scripts=True, addon="none", cluster=False, headless=False):
+    """
     setup PetraM simulation enveroment
 
        cluster : turn-on cluster access menu, temporariliy.
        reload_scripts : reload project sciripts
        addon : turn-on addon access, temporariliy.
-    '''
+       headless : suppress the missing-generated-mesh information dialog.
+    """
     from petram.utils import (check_cluster_access,
                               check_addon_access)
     import petram.mfem_model as mm
@@ -107,7 +108,21 @@ def petram(reload_scripts=True, addon="none", cluster=False):
             book.set_keep_data_in_tree(True)
 
         from petram.mfem_viewer import MFEMViewer
-        viewer = model.mfembook.Open(MFEMViewer)
+        from ifigure.widgets.at_wxthread import at_wxthread
+
+        @at_wxthread
+        def open_viewer():
+            book = model.mfembook
+            if book.isOpen:
+                viewer = ifig_app.find_bookviewer(book)
+                if isinstance(viewer, MFEMViewer):
+                    viewer.headless = headless
+                    return viewer
+                viewer.onClose()
+            return ifig_app.open_book_in_newviewer(
+                MFEMViewer, book, ipage=0, kwargs={'headless': headless})
+
+        viewer = open_viewer()
         viewer.isec(0)
         viewer.threed('on')
         viewer.view('noclip')
