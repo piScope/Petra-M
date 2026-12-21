@@ -36,26 +36,7 @@ pane_colour2 = wx.Colour(235, 235, 235, 255)
 
 allow_single_mode = False
 
-
-def setup_figure(fig, fig2):
-    fig.nsec(1)
-    fig.threed('on')
-    fig.property(fig.get_axes(0), 'axis', False)
-    fig.get_page(0).set_nomargin(True)
-    fig.property(fig.get_page(0), 'bgcolor', 'white')
-
-    aspect = fig2.property(fig2.get_axes(0), 'aspect')
-    fig.property(fig.get_axes(0), 'aspect', aspect)
-
-    xlim = fig2.xlim()
-    ylim = fig2.ylim()
-    zlim = fig2.zlim()
-    fig.xlim(xlim)
-    fig.ylim(ylim)
-    fig.zlim(zlim)
-
-    fig.view('noclip')
-
+from petram.utils import setup_figure
 
 def sort_subdirs(choices):
     def extract_trailing_digits(txt):

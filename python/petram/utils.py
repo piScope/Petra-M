@@ -374,3 +374,35 @@ def expand_model_path(path, model):
         source = os.path.abspath(os.path.expanduser(os.path.expandvars(source)))
         path = os.path.abspath(path.replace('{source}', source))
     return path
+
+#
+#  setup_figure
+#
+def setup_figure(fig, fig2, *, view_only=False):
+    """
+    Set up a solution figure, or copy the view into the current 3D axes.
+    """
+    if not view_only:
+        fig.nsec(1)
+        fig.threed('on')
+        fig.property(fig.get_axes(0), 'axis', False)
+        fig.get_page(0).set_nomargin(True)
+        fig.property(fig.get_page(0), 'bgcolor', 'white')
+
+    aspect = fig2.property(fig2.get_axes() if view_only else fig2.get_axes(0), 'aspect')
+    fig.property(fig.get_axes() if view_only else fig.get_axes(0), 'aspect', aspect)
+
+    xlim = fig2.xlim()
+    ylim = fig2.ylim()
+    zlim = fig2.zlim()
+    fig.xlim(xlim)
+    fig.ylim(ylim)
+    fig.zlim(zlim)
+
+    if view_only:
+        orientation = fig2.view()
+        if orientation is not None:
+            elev, azim, up = orientation
+            fig.view(elev, azim, up.copy())
+    else:
+        fig.view('noclip')
