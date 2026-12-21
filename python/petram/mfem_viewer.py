@@ -446,6 +446,7 @@ class MFEMViewer(BookViewer):
         od = pickle.load(open(path, 'rb'))
         print('od', od)
         self.mfem_model = od
+        self._clear_model_display()
 
         # clean up namespaces/datasets
         for name, child in self.model.namespaces.get_children():
@@ -483,7 +484,15 @@ class MFEMViewer(BookViewer):
                     PyData, file[:-6]+'data')
                 obj.setvar(data)
 
-        self.cla()
+        try:
+            self.rebuild_ns()
+        except Exception:
+            dialog.showtraceback(parent=self,
+                                 txt='Failed to build model namespaces',
+                                 title='Error',
+                                 traceback=traceback.format_exc())
+            return
+
         self.load_mesh()
 
         if self.editdlg is not None:
