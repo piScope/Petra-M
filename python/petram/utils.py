@@ -414,3 +414,4 @@ def setup_figure(fig, fig2, *, view_only=False, ipage=0):
         fig.view(elev, azim, up.copy())
 
     fig.view('noclip')
+    fig.view('viewzoom')

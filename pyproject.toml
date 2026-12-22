@@ -22,7 +22,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-"gui" = ["piScope >= 26.11.23",]
+"gui" = ["piScope >= 26.12.21",]
 
 [project.urls]
 "Homepage" = "https://github.com/piScope/Petra-M"

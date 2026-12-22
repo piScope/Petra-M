@@ -31,6 +31,7 @@ def setup_figure(fig):
     fig.property(fig.get_axes(0), 'axis', False)
     fig.get_page(0).set_nomargin(True)
     fig.property(fig.get_page(0), 'bgcolor', 'white')
+    fig.view("viewzoom")
 
 
 ID_SOL_FOLDER = wx.NewIdRef(count=1)
