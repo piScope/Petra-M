@@ -343,6 +343,7 @@ def pm_panel_param(mm, label):
            {"style": CB_READONLY, "choices": names}]
     return ll1
 
+
 #
 #  path expansion utilities
 #
@@ -359,7 +360,8 @@ def expand_model_path(path, model):
     path = os.path.expanduser(os.path.expandvars(path))
     if '{mfem}' in path:
         import mfem
-        path = path.replace('{mfem}', os.path.dirname(os.path.dirname(mfem.__file__)))
+        path = path.replace('{mfem}', os.path.dirname(
+            os.path.dirname(mfem.__file__)))
     if '{petram}' in path:
         path = path.replace('{petram}', os.getenv('PetraM'))
     if '{home}' in path:
@@ -371,26 +373,33 @@ def expand_model_path(path, model):
         if not source:
             raise ValueError('General.model_source is empty; cannot resolve {source}: '
                              + path)
-        source = os.path.abspath(os.path.expanduser(os.path.expandvars(source)))
+        source = os.path.abspath(
+            os.path.expanduser(os.path.expandvars(source)))
         path = os.path.abspath(path.replace('{source}', source))
     return path
 
 #
 #  setup_figure
 #
-def setup_figure(fig, fig2, *, view_only=False):
+
+
+def setup_figure(fig, fig2, *, view_only=False, ipage=0):
     """
     Set up a solution figure, or copy the view into the current 3D axes.
     """
     if not view_only:
         fig.nsec(1)
         fig.threed('on')
-        fig.property(fig.get_axes(0), 'axis', False)
-        fig.get_page(0).set_nomargin(True)
-        fig.property(fig.get_page(0), 'bgcolor', 'white')
 
-    aspect = fig2.property(fig2.get_axes() if view_only else fig2.get_axes(0), 'aspect')
-    fig.property(fig.get_axes() if view_only else fig.get_axes(0), 'aspect', aspect)
+    isec = fig.isec()
+    fig.property(fig.get_axes(iaxes=isec), 'axis', False)
+    fig.get_page(0).set_nomargin(True)
+    fig.property(fig.get_page(ipage), 'bgcolor', 'white')
+
+    aspect = fig2.property(
+        fig2.get_axes() if view_only else fig2.get_axes(0), 'aspect')
+    fig.property(fig.get_axes() if view_only else fig.get_axes(0),
+                 'aspect', aspect)
 
     xlim = fig2.xlim()
     ylim = fig2.ylim()
@@ -399,10 +408,9 @@ def setup_figure(fig, fig2, *, view_only=False):
     fig.ylim(ylim)
     fig.zlim(zlim)
 
-    if view_only:
-        orientation = fig2.view()
-        if orientation is not None:
-            elev, azim, up = orientation
-            fig.view(elev, azim, up.copy())
-    else:
-        fig.view('noclip')
+    orientation = fig2.view()
+    if orientation is not None:
+        elev, azim, up = orientation
+        fig.view(elev, azim, up.copy())
+
+    fig.view('noclip')
