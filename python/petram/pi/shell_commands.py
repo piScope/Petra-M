@@ -126,6 +126,7 @@ def petram(reload_scripts=True, addon="none", cluster=False, headless=False):
         viewer.isec(0)
         viewer.threed('on')
         viewer.view('noclip')
+        viewer.view('viewzoom')
         proj.setting.parameters.setvar('PetraM', '='+model.get_full_path())
 
         import wx

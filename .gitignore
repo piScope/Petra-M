@@ -3,6 +3,7 @@
 *.so
 *.o
 *.a
+*#
 #*
 .#*
 *~
@@ -14,6 +15,8 @@ dist
 *.egg-info
 petram/trash
 Makefile
+
+.vscode
 
 error_log.0
 doc/manual.synctex.gz
