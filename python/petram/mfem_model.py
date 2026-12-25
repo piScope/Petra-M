@@ -542,8 +542,14 @@ except ImportError:
 
 
 class MFEM_ModelRoot(Model):
-    def __init__(self, **kwargs):
+    def __init__(self, *, use_saved_version=None, **kwargs):
+        from petram.model import CURRENT_SAVED_DATA_VERSION, validate_saved_data_version
+
         super(MFEM_ModelRoot, self).__init__(**kwargs)
+        self.saved_data_version = CURRENT_SAVED_DATA_VERSION
+        if use_saved_version is not None:
+            self._saved_data_version = validate_saved_data_version(use_saved_version)
+            self.saved_data_version = self._saved_data_version
         self['General'] = MFEM_GeneralRoot()
 
         if has_geom:

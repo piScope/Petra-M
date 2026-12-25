@@ -20,6 +20,8 @@ except ImportError:
     from wx.lib.mixins import treemixin
 
 from petram.mfem_model import MFEM_ModelRoot
+from petram.model import (apply_model_compatibility, format_compatibility_findings,
+                          CURRENT_SAVED_DATA_VERSION)
 
 from ifigure.ifigure_config import rcdir
 petram_model_scratch = os.path.join(rcdir, 'petram_model_scratch')
@@ -369,7 +371,8 @@ class DlgEditModel(SimpleFramePlus):
         mm = [self.model.GetItem(ii) for ii in indices]
         base = [m.split_digits()[0] for m in mm]
 
-        _copied_item = (base, mm)
+        version = getattr(self.model.root(), 'saved_data_version', CURRENT_SAVED_DATA_VERSION)
+        _copied_item = (base, mm, version)
 
         fid = open(petram_model_scratch, 'wb')
         pickle.dump(_copied_item, fid)
@@ -393,11 +396,18 @@ class DlgEditModel(SimpleFramePlus):
 
         indices = self.tree.GetIndexOfItem(self.tree.GetSelection())
         mm = self.model.GetItem(indices)
-        for cbase, cmm in zip(*_copied_item):
+        bases, objects = _copied_item[:2]
+        version = _copied_item[2] if len(_copied_item) == 3 else 0
+        findings = []
+        for cbase, cmm in zip(bases, objects):
             if not cmm.__class__ in mm.get_possible_child():
                 print("Cannot paste "+cmm.__class__.__name__)
                 continue
             mm.add_itemobj(cbase, cmm)
+            findings.extend(apply_model_compatibility(cmm, source_version=version))
+        if findings:
+            dialog.message(parent=self, title='Model compatibility',
+                           message=format_compatibility_findings(findings))
         self.tree.RefreshItems()
         self.OnEvalNS(evt)
 
@@ -427,6 +437,11 @@ class DlgEditModel(SimpleFramePlus):
             nums.append(int(num))
 
         parent.insert_item(index+1, base+str(int(max(nums))+1), newmm)
+        version = getattr(self.model.root(), 'saved_data_version', CURRENT_SAVED_DATA_VERSION)
+        findings = apply_model_compatibility(newmm, source_version=version)
+        if findings:
+            dialog.message(parent=self, title='Model compatibility',
+                           message=format_compatibility_findings(findings))
 
         if newmm.has_ns():
             try:

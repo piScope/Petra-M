@@ -101,6 +101,15 @@ def MFEM_menus(parent):
     return menu1 + menu2 + menu3 + menu4
 
 
+def _report_saved_model_compatibility(parent, model):
+    from petram.model import report_model_compatibility, format_compatibility_findings
+
+    report_model_compatibility(
+        model, lambda findings: dialog.message(
+            parent=parent, title='Model compatibility',
+            message=format_compatibility_findings(findings)))
+
+
 class MFEMViewerCanvas(ifigure_canvas):
     def __init__(self, *args, **kwags):
         self._mfemviewer_spacehit = False
@@ -200,6 +209,7 @@ class MFEMViewer(BookViewer):
                                          refresh=refresh)
 
         od = self.mfem_model
+        _report_saved_model_compatibility(self, od)
         od.set_root_path(self.model.owndir())
         od.recored_pkg_versions()
 
@@ -446,6 +456,7 @@ class MFEMViewer(BookViewer):
 
         od = pickle.load(open(path, 'rb'))
         print('od', od)
+        _report_saved_model_compatibility(self, od)
         self.mfem_model = od
         self._clear_model_display()
 
@@ -534,6 +545,7 @@ class MFEMViewer(BookViewer):
             else:
                 from petram.model import load_model_script
                 model = load_model_script(path)
+            _report_saved_model_compatibility(self, model)
             if 'General' in model:
                 model['General'].model_source = directory
         except:

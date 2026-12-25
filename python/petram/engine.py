@@ -22,7 +22,8 @@ import mfem.common.chypre as chypre
 from mfem.common.parcsr_extra import ToScipyCoo
 from mfem.common.mpi_debug import nicePrint
 
-from petram.model import Domain, Bdry, Point, Pair
+from petram.model import (Domain, Bdry, Point, Pair, report_model_compatibility,
+                          format_compatibility_findings)
 
 import petram.debug
 dprint1, dprint2, dprint3 = petram.debug.init_dprints('Engine')
@@ -617,6 +618,14 @@ class Engine(object):
 
         if model is None:
             return
+        def report(findings):
+            if use_parallel:
+                from mpi4py import MPI
+                if MPI.COMM_WORLD.rank != 0:
+                    return
+            dprint1(format_compatibility_findings(findings), notrim=True)
+
+        report_model_compatibility(model, report)
         self.model = model
 
         from petram.helper.time_context import get_time_context

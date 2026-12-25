@@ -1213,16 +1213,22 @@ data = [("order", VtableElement("order", type='int',
                                 default=1, tip="element order",))]
 
 
+class PhysModuleCompatibility:
+    outputs = {1: ('sel_index',)}
+
+    @staticmethod
+    def translate_attribute_set_1(obj):
+        if isinstance(obj.sel_index, str) and obj.sel_index == 'all':
+            return {'sel_index': ['all']}
+        return None
+
+
 class PhysModule(Phys):
+    compatibility_class = PhysModuleCompatibility
     hide_ns_menu = False
     dim_fixed = True  # if ndim of physics is fixed
     can_rename = False
     vt_order = Vtable(data)
-
-    def __setstate__(self, state):
-        Phys.__setstate__(self, state)
-        if self.sel_index == 'all':
-            self.sel_index = ['all']
 
     def get_info_str(self):
         txt = self.dep_vars

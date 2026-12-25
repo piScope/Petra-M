@@ -24,6 +24,51 @@ from functools import reduce
 from petram.namespace_mixin import NS_mixin, NSRef_mixin
 
 
+CURRENT_SAVED_DATA_VERSION = 1
+
+
+def validate_saved_data_version(version):
+    if type(version) is not int or not 0 <= version <= CURRENT_SAVED_DATA_VERSION:
+        raise ValueError(f"Unsupported saved settings version {version!r}")
+    return version
+
+
+def apply_model_compatibility(model, source_version=None):
+    """
+    Translate a linked model or subtree and return its structured findings.
+    """
+    whole_model = source_version is None
+    if whole_model:
+        source_version = getattr(model, '_saved_data_version',
+                                 getattr(model, 'saved_data_version', CURRENT_SAVED_DATA_VERSION))
+    source_version = validate_saved_data_version(source_version)
+    findings = []
+    if source_version < CURRENT_SAVED_DATA_VERSION:
+        for node in model.walk():
+            node.restore_legacy_attributes(source_version)
+            findings.extend(node.translate_attribute_set(source_version))
+    if whole_model:
+        model.saved_data_version = CURRENT_SAVED_DATA_VERSION
+        model._saved_data_version = CURRENT_SAVED_DATA_VERSION
+    return findings
+
+
+def report_model_compatibility(model, report):
+    """
+    Run compatibility and deliver pending findings to the first consumer.
+    """
+    findings = getattr(model, '_compatibility_findings', [])
+    findings = [*findings, *apply_model_compatibility(model)]
+    model._compatibility_findings = []
+    if findings:
+        report(findings)
+
+
+def format_compatibility_findings(findings):
+    return '\n'.join(f"{item['path']} ({item['rule']}) {item['message']}"
+                     for item in findings)
+
+
 def validate_sel(value, obj, w):
     if hasattr(obj, '_global_ns'):
         g = obj._global_ns
@@ -99,14 +144,21 @@ class RestorableOrderedDict(ABC, MutableMapping, Restorable, object):
                 '_restoration_data': state[0],
             })
             self._parent = None
-            for attr, value in state[1]:
+            attributes = dict(state[1])
+            self._saved_attributes = frozenset(attributes)
+            self._saved_data_version = attributes.get('saved_data_version', 0)
+            for attr, value in attributes.items():
                 setattr(self, attr, value)
         except:
             traceback.print_exc()
 
+    def retired_attributes(self):
+        return ()
+
     def __getstate__(self):
+        retired = self.retired_attributes()
         st = [(x, self.__dict__[x])
-              for x in self.__dict__ if not x.startswith('_')]
+              for x in self.__dict__ if not x.startswith('_') and x not in retired]
 
         # Note:
         #   we save _sel_index so that model_proc.pmfm has this
@@ -191,6 +243,10 @@ class Model(RestorableOrderedDict):
     can_rename = False
     unique_child = False
     extra_diagnostic_print = False
+    accepts_attribute_version = False
+    compatibility_class = None
+    introduced_attribute_versions = {}
+    retired_attribute_versions = {}
 
     @classmethod
     def fancy_menu_name(cls):
@@ -201,6 +257,7 @@ class Model(RestorableOrderedDict):
         return cls.fancy_menu_name()
 
     def __init__(self, **kwargs):
+        version = kwargs.pop('attribute_version', CURRENT_SAVED_DATA_VERSION)
         super(Model, self).__init__()
         self._parent = None
         self._hook = None
@@ -208,6 +265,7 @@ class Model(RestorableOrderedDict):
         if not hasattr(self, 'init_attr'):
             self.init_attr = True
             self.update_attribute_set(kw=kwargs)
+            self.restore_legacy_attributes(version)
 
     @property
     def has_4th_panel(self):
@@ -331,6 +389,68 @@ class Model(RestorableOrderedDict):
     def __setstate__(self, state):
         super(Model, self).__setstate__(state)
         self.update_attribute_set()
+
+    def retired_attributes(self):
+        root = self.root()
+        version = getattr(root, 'saved_data_version',
+                          getattr(root, '_saved_data_version', CURRENT_SAVED_DATA_VERSION))
+        return {name for name, retired in self.retired_attribute_versions.items()
+                if retired <= version}
+
+    def legacy_attribute_defaults(self):
+        """
+        Supply fresh defaults for retired settings that translators still read.
+        """
+        return {}
+
+    def restore_legacy_attributes(self, version):
+        for name, value in self.legacy_attribute_defaults().items():
+            introduced = self.introduced_attribute_versions.get(name, 0)
+            retired = self.retired_attribute_versions[name]
+            if introduced <= version < retired and not hasattr(self, name):
+                setattr(self, name, value)
+
+    def translate_attribute_set(self, source_version):
+        """
+        Apply registered target-version steps to this node.
+        """
+        compatibility = self.compatibility_class
+        if compatibility is None:
+            return []
+        findings = []
+        reset = set()
+        for target, outputs in sorted(compatibility.outputs.items()):
+            if not source_version < target <= CURRENT_SAVED_DATA_VERSION:
+                continue
+            if reset.intersection(outputs):
+                continue
+            rule = f'translate_attribute_set_{target}'
+            try:
+                values = getattr(compatibility, rule)(self)
+                if values is None:
+                    continue
+                if set(values) != set(outputs):
+                    raise ValueError('Translation returned fields other than its declared outputs.')
+            except Exception as error:
+                defaults = self.attribute_set({})
+                values = {name: defaults[name] for name in outputs}
+                reset.update(outputs)
+                outcome = 'fallback'
+                message = f'{error}. Reset {", ".join(outputs)} to current defaults.'
+            else:
+                outcome = 'translated'
+                message = f'Updated {", ".join(outputs)} to settings version {target}.'
+            for name, value in values.items():
+                setattr(self, name, value)
+            findings.append({
+                'path': self.fullpath() or 'root',
+                'rule': f'{compatibility.__name__}.{rule}',
+                'target_version': target,
+                'fields': tuple(outputs),
+                'outcome': outcome,
+                'message': message,
+            })
+        return findings
 
     def is_enabled(self):
         '''
@@ -779,13 +899,22 @@ class Model(RestorableOrderedDict):
     def has_nsref(self):
         return isinstance(self, NSRef_mixin)
 
-    def add_node(self, name='', cls=''):
-        '''
-        this is similar to add_item, but does not
-        do anything to modify name
-        '''
-        if not name in self.keys():
-            self[name] = cls()
+    def add_node(self, name='', cls='', version=None):
+        """
+        Construct an exported node, using version 0 for old two-argument calls.
+        """
+        if version is None:
+            version = 0
+            root = self.root()
+            if not hasattr(root, '_saved_data_version'):
+                root._saved_data_version = 0
+                root.saved_data_version = 0
+        version = validate_saved_data_version(version)
+        if name not in self:
+            if cls.accepts_attribute_version:
+                self[name] = cls(attribute_version=version)
+            else:
+                self[name] = cls()
         return self[name]
 
     def set_script_idx(self, idx=1):
@@ -800,9 +929,10 @@ class Model(RestorableOrderedDict):
     def save_attribute_set(self, skip_def_check):
         ans = []
         defvalue = self.attribute_set(dict())
+        retired = self.retired_attributes()
 
         for attr in self.attribute():
-            if attr.startswith("_"):
+            if attr.startswith("_") or attr in retired or attr == 'saved_data_version':
                 continue
             if hasattr(self, attr+"_txt"):
                 # if _txt exists, _txt is the GUI interface text
@@ -884,6 +1014,7 @@ class Model(RestorableOrderedDict):
 
         model_dict = OrderedDict((
             ('format_version', 1),
+            ('saved_data_version', getattr(self, 'saved_data_version', CURRENT_SAVED_DATA_VERSION)),
             ('model', node_to_dict(self, 'Root')),
         ))
         with open(os.path.join(dir, filename), 'w') as fid:
@@ -897,7 +1028,9 @@ class Model(RestorableOrderedDict):
         if script is None:
             self.set_script_idx()
             script = []
-            script.append('obj1 = MFEM_ModelRoot()')
+            version = getattr(self, 'saved_data_version', CURRENT_SAVED_DATA_VERSION)
+            script.append(f'saved_data_version = {version}')
+            script.append('obj1 = MFEM_ModelRoot(use_saved_version=saved_data_version)')
 
         attrs = self.save_attribute_set(skip_def_check)
         for attr in attrs:
@@ -916,7 +1049,7 @@ class Model(RestorableOrderedDict):
             script.append(node._script_name +
                           ' = ' + self._script_name +
                           '.add_node(name = "'+name + '"' +
-                          ', cls = '+node.__class__.__name__ + ')')
+                          ', cls = '+node.__class__.__name__ + ', version=saved_data_version)')
             script = node._generate_model_script(script=script,
                                                  skip_def_check=skip_def_check,
                                                  dir=dir)
@@ -1346,7 +1479,11 @@ def load_model_script(path):
     spec = importlib.util.spec_from_file_location("petram.user_model", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.make_model()
+    model = module.make_model()
+    if not hasattr(model, '_saved_data_version'):
+        model._saved_data_version = 0
+    model._compatibility_findings = apply_model_compatibility(model)
+    return model
 
 
 def load_model_json(path):
@@ -1367,7 +1504,7 @@ def load_model_json(path):
     if not isinstance(document, dict):
         fail('document', 'expected an object')
         
-    unknown = set(document) - {'format_version', 'model'}
+    unknown = set(document) - {'format_version', 'saved_data_version', 'model'}
     if unknown:
         fail('document', 'unknown fields: {}'.format(', '.join(sorted(unknown))))
     if type(document.get('format_version')) is not int or \
@@ -1376,6 +1513,11 @@ def load_model_json(path):
             document.get('format_version')))
     if 'model' not in document or not isinstance(document['model'], dict):
         fail('model', 'expected a model object')
+
+    try:
+        source_version = validate_saved_data_version(document.get('saved_data_version', 0))
+    except ValueError as error:
+        fail('saved_data_version', str(error))
 
     # Keep this import lazy: the selected MFEM backend depends on the caller's
     # execution mode, which must be configured before values are restored.
@@ -1426,7 +1568,9 @@ def load_model_json(path):
         return data
 
     def restore_node(data, node, node_path):
-        for attr, expression in data.get('attributes', {}).items():
+        attributes = data.get('attributes', {})
+        node._saved_attributes = frozenset(attributes)
+        for attr, expression in attributes.items():
             try:
                 value = eval(expression, value_namespace)
                 setattr(node, attr, value)
@@ -1441,7 +1585,7 @@ def load_model_json(path):
             validate_node(child_data, child_path)
             child_class = resolve_class(child_data['class'], child_path)
             try:
-                child = node.add_node(name=child_name, cls=child_class)
+                child = node.add_node(name=child_name, cls=child_class, version=source_version)
             except Exception as exc:
                 raise ValueError("{}: {}: failed to construct child: {}".format(
                     filename, child_path, exc)) from exc
@@ -1459,5 +1603,6 @@ def load_model_json(path):
         raise ValueError("{}: model: failed to construct root class {}: {}".format(
             filename, root_data['class'], exc)) from exc
     restore_node(root_data, model, root_data['name'])
-
+    model._saved_data_version = source_version
+    model._compatibility_findings = apply_model_compatibility(model)
     return model
