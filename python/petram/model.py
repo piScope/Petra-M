@@ -309,6 +309,18 @@ class Model(RestorableOrderedDict):
         except:
             return False
 
+    @classmethod
+    def get_compatibility_steps(cls):
+        """
+        Gather class-local steps in target order, with base classes first on ties.
+        """
+        steps = [
+            (target, outputs, translate)
+            for owner in reversed(cls.__mro__)
+            for target, (outputs, translate) in vars(owner).get('compatibility_steps', {}).items()
+        ]
+        return sorted(steps, key=lambda step: step[0])
+
     def attribute_set(self, v):
         v['enabled'] = True
         v['sel_readonly'] = False
@@ -417,7 +429,7 @@ class Model(RestorableOrderedDict):
         """
         findings = []
         reset = set()
-        for target, (outputs, translate) in sorted(self.compatibility_steps.items()):
+        for target, outputs, translate in self.get_compatibility_steps():
             if not source_version < target <= CURRENT_SAVED_DATA_VERSION:
                 continue
             if reset.intersection(outputs):
