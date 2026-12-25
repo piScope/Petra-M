@@ -20,7 +20,8 @@ except ImportError:
     from wx.lib.mixins import treemixin
 
 from petram.mfem_model import MFEM_ModelRoot
-from petram.model import apply_model_compatibility, format_compatibility_findings
+from petram.pi.messages import show_compatibility_findings
+from petram.helper import versioned_saved_model
 
 from ifigure.ifigure_config import rcdir
 petram_model_scratch = os.path.join(rcdir, 'petram_model_scratch')
@@ -385,9 +386,11 @@ class DlgEditModel(SimpleFramePlus):
             return
 
         try:
-            fid = open(petram_model_scratch, 'rb')
-            _copied_item = pickle.load(fid)
-            fid.close()
+            with open(petram_model_scratch, 'rb') as fid:
+                _copied_item = pickle.load(fid)
+            version = _copied_item[2] if len(_copied_item) == 3 else 0
+            if version > versioned_saved_model.CURRENT_VERSION:
+                raise ValueError(f"Unsupported saved settings version {version!r}")
         except:
             import traceback
             traceback.print_exc()
@@ -396,17 +399,14 @@ class DlgEditModel(SimpleFramePlus):
         indices = self.tree.GetIndexOfItem(self.tree.GetSelection())
         mm = self.model.GetItem(indices)
         bases, objects = _copied_item[:2]
-        version = _copied_item[2] if len(_copied_item) == 3 else 0
         findings = []
         for cbase, cmm in zip(bases, objects):
             if not cmm.__class__ in mm.get_possible_child():
                 print("Cannot paste "+cmm.__class__.__name__)
                 continue
             mm.add_itemobj(cbase, cmm)
-            findings.extend(apply_model_compatibility(cmm, source_version=version))
-        if findings:
-            dialog.message(parent=self, title='Model compatibility',
-                           message=format_compatibility_findings(findings))
+            findings.extend(versioned_saved_model.apply_model_compatibility(cmm, source_version=version))
+        show_compatibility_findings(self, findings)
         self.tree.RefreshItems()
         self.OnEvalNS(evt)
 
@@ -437,10 +437,8 @@ class DlgEditModel(SimpleFramePlus):
 
         parent.insert_item(index+1, base+str(int(max(nums))+1), newmm)
         version = self.model.root().saved_data_version
-        findings = apply_model_compatibility(newmm, source_version=version)
-        if findings:
-            dialog.message(parent=self, title='Model compatibility',
-                           message=format_compatibility_findings(findings))
+        findings = versioned_saved_model.apply_model_compatibility(newmm, source_version=version)
+        show_compatibility_findings(self, findings)
 
         if newmm.has_ns():
             try:

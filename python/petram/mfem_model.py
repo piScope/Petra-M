@@ -6,6 +6,7 @@
 from petram.namespace_mixin import NS_mixin
 import keyword
 import numpy as np
+from petram.helper import versioned_saved_model
 from petram.model import Model
 
 import petram.debug as debug
@@ -543,13 +544,14 @@ except ImportError:
 
 class MFEM_ModelRoot(Model):
     def __init__(self, *, use_saved_version=None, **kwargs):
-        from petram.model import CURRENT_SAVED_DATA_VERSION, validate_saved_data_version
-
         super(MFEM_ModelRoot, self).__init__(**kwargs)
-        self.saved_data_version = CURRENT_SAVED_DATA_VERSION
+        self.saved_data_version = versioned_saved_model.CURRENT_VERSION
         if use_saved_version is not None:
-            self.saved_data_version = validate_saved_data_version(use_saved_version)
+            if use_saved_version > versioned_saved_model.CURRENT_VERSION:
+                raise ValueError(f"Unsupported saved settings version {use_saved_version!r}")
+            self.saved_data_version = use_saved_version
             self._schema_version_established = True
+
         self['General'] = MFEM_GeneralRoot()
 
         if has_geom:
@@ -568,6 +570,9 @@ class MFEM_ModelRoot(Model):
         super().__setstate__(state)
         if 'saved_data_version' not in self._saved_attributes:
             self.saved_data_version = 0
+        version = self.saved_data_version
+        if version > versioned_saved_model.CURRENT_VERSION:
+            raise ValueError(f"Unsupported saved settings version {version!r}")
         self._schema_version_established = True
 
     def attribute_set(self, v):

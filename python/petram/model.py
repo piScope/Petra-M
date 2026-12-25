@@ -22,50 +22,7 @@ from weakref import WeakKeyDictionary
 from functools import reduce
 
 from petram.namespace_mixin import NS_mixin, NSRef_mixin
-
-
-CURRENT_SAVED_DATA_VERSION = 1
-
-
-def validate_saved_data_version(version):
-    if type(version) is not int or not 0 <= version <= CURRENT_SAVED_DATA_VERSION:
-        raise ValueError(f"Unsupported saved settings version {version!r}")
-    return version
-
-
-def apply_model_compatibility(model, source_version=None):
-    """
-    Translate a linked model or subtree and return its structured findings.
-    """
-    whole_model = source_version is None
-    if whole_model:
-        source_version = model.saved_data_version
-    source_version = validate_saved_data_version(source_version)
-    findings = []
-    if source_version < CURRENT_SAVED_DATA_VERSION:
-        for node in model.walk():
-            node.restore_legacy_attributes(source_version)
-            findings.extend(node.translate_attribute_set(source_version))
-    if whole_model:
-        model.saved_data_version = CURRENT_SAVED_DATA_VERSION
-        model._schema_version_established = True
-    return findings
-
-
-def report_model_compatibility(model, report):
-    """
-    Run compatibility and deliver pending findings to the first consumer.
-    """
-    findings = [*model._compatibility_findings, *apply_model_compatibility(model)]
-    model._compatibility_findings = ()
-    if findings:
-        report(findings)
-
-
-def format_compatibility_findings(findings):
-    return '\n'.join(f"{item['path']} ({item['rule']}) {item['message']}"
-                     for item in findings)
-
+from petram.helper import versioned_saved_model
 
 def validate_sel(value, obj, w):
     if hasattr(obj, '_global_ns'):
@@ -242,7 +199,7 @@ class Model(RestorableOrderedDict):
     extra_diagnostic_print = False
     accepts_attribute_version = False
     # Detached nodes use current defaults. Only the model root persists a version.
-    saved_data_version = CURRENT_SAVED_DATA_VERSION
+    saved_data_version = versioned_saved_model.CURRENT_VERSION
     _schema_version_established = False
     _compatibility_findings = ()
     # Python factories assign fields directly. JSON and pickle record explicit names.
@@ -260,7 +217,7 @@ class Model(RestorableOrderedDict):
         return cls.fancy_menu_name()
 
     def __init__(self, **kwargs):
-        version = kwargs.pop('attribute_version', CURRENT_SAVED_DATA_VERSION)
+        version = kwargs.pop('attribute_version', versioned_saved_model.CURRENT_VERSION)
         super(Model, self).__init__()
         self._parent = None
         self._hook = None
@@ -430,7 +387,7 @@ class Model(RestorableOrderedDict):
         findings = []
         reset = set()
         for target, outputs, translate in self.get_compatibility_steps():
-            if not source_version < target <= CURRENT_SAVED_DATA_VERSION:
+            if not source_version < target <= versioned_saved_model.CURRENT_VERSION:
                 continue
             if reset.intersection(outputs):
                 continue
@@ -918,7 +875,10 @@ class Model(RestorableOrderedDict):
             if not root._schema_version_established:
                 root._schema_version_established = True
                 root.saved_data_version = 0
-        version = validate_saved_data_version(version)
+
+        if version > versioned_saved_model.CURRENT_VERSION:
+            raise ValueError(f"Unsupported saved settings version {version!r}")
+
         if name not in self:
             if cls.accepts_attribute_version:
                 self[name] = cls(attribute_version=version)
@@ -1491,7 +1451,7 @@ def load_model_script(path):
     model = module.make_model()
     if not model._schema_version_established:
         model.saved_data_version = 0
-    model._compatibility_findings = apply_model_compatibility(model)
+    model._compatibility_findings = versioned_saved_model.apply_model_compatibility(model)
     return model
 
 
@@ -1523,10 +1483,9 @@ def load_model_json(path):
     if 'model' not in document or not isinstance(document['model'], dict):
         fail('model', 'expected a model object')
 
-    try:
-        source_version = validate_saved_data_version(document.get('saved_data_version', 0))
-    except ValueError as error:
-        fail('saved_data_version', str(error))
+    source_version = document.get('saved_data_version', 0)
+    if source_version > versioned_saved_model.CURRENT_VERSION:
+        fail('saved_data_version', f'unsupported saved settings version {source_version!r}')
 
     # Keep this import lazy: the selected MFEM backend depends on the caller's
     # execution mode, which must be configured before values are restored.
@@ -1613,5 +1572,5 @@ def load_model_json(path):
             filename, root_data['class'], exc)) from exc
     restore_node(root_data, model, root_data['name'])
     model.saved_data_version = source_version
-    model._compatibility_findings = apply_model_compatibility(model)
+    model._compatibility_findings = versioned_saved_model.apply_model_compatibility(model)
     return model
