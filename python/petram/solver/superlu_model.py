@@ -136,7 +136,7 @@ class SuperLU(LinearSolverModel):
             'Use single precision for factorization and solves.']
         dist_tips = [
             'Scale matrix rows and columns to improve numerical conditioning. (default: on)',
-            'Match rows before factorization using CombBLAS.'
+            'Match rows before factorization using CombBLAS. (default: off)',
             'Replace tiny pivots with a small nonzero value. This modifies the factorization. (default: off)',
             'Apply double-precision iterative refinement after solving. (default: off)',
             'Print SuperLU_DIST memory usage, timing, and flop statistics to the run output.',
@@ -400,7 +400,7 @@ class SuperLUDistSolver(SuperLUSolverBase):
 
         options = {}
         if self.gui.dist_hwpm:
-            if not HWPM_AVAILABLE
+            if not HWPM_AVAILABLE:
                 raise RuntimeError(
                     "HWPM row matching requires an HWPM-enabled Petra-M--Extra build")
             options["row_matching"] = "hwpm"
