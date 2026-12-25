@@ -16,8 +16,9 @@ dprint1, dprint2, dprint3 = debug.init_dprints('SuperLU')
 
 DIST_ORDERINGS = {"METIS": "metis", "NATURAL": "natural",
                   "MMD_ATA": "mmd_ata", "MMD_AT_PLUS_A": "mmd_at_plus_a"}
-DIST_OPTIONS = ('dist_equil',
-                'dist_replace_tiny_pivot', 'dist_refinement', 'dist_log_statistics')
+DIST_OPTIONS = ('dist_equil', 'dist_hwpm',
+                'dist_replace_tiny_pivot', 'dist_refinement', 'dist_log_statistics',)
+
 SCIPY_OPTIONS = ('pivot_thr_txt', 'relax_txt', 'panel_size_txt',
                  'superlu_options_txt', 'use_single_precision')
 
@@ -74,6 +75,7 @@ class SuperLU(LinearSolverModel):
         v["dist_replace_tiny_pivot"] = False
         v["dist_refinement"] = False
         v["dist_log_statistics"] = False
+        v["dist_hwpm"] = False
         return v
 
     def verify_setting(self):
@@ -121,9 +123,11 @@ class SuperLU(LinearSolverModel):
             ["use float32", False, 3, {"text": ""}]]
         dist_panel = [
             ["equilibration", True, 3, {"text": ""}],
+            ["HWPM row matching", False, 3, {"text": ""}],
             ["replace tiny pivots", False, 3, {"text": ""}],
             ["iterative refinement", False, 3, {"text": ""}],
-            ["log statistics", False, 3, {"text": ""}]]
+            ["log statistics", False, 3, {"text": ""}],]
+
         scipy_tips = [
             'Threshold for accepting a diagonal entry as a pivot. (Leave blank for default)',
             'Relaxation parameter for grouping columns into supernodes. (Leave blank for default)',
@@ -132,9 +136,11 @@ class SuperLU(LinearSolverModel):
             'Use single precision for factorization and solves.']
         dist_tips = [
             'Scale matrix rows and columns to improve numerical conditioning. (default: on)',
+            'Match rows before factorization using CombBLAS.'
             'Replace tiny pivots with a small nonzero value. This modifies the factorization. (default: off)',
             'Apply double-precision iterative refinement after solving. (default: off)',
-            'Print SuperLU_DIST memory usage, timing, and flop statistics to the run output.']
+            'Print SuperLU_DIST memory usage, timing, and flop statistics to the run output.',
+            'Extra build and a square MPI world grid, such as four ranks. (default: off)']
 
         return [
             [None, None, 27, ({"text": "Use MPI"},
@@ -381,7 +387,7 @@ class SuperLUDistSolver(SuperLUSolverBase):
 
     def _factor_matrix(self, matrix):
         import time
-        from petram.ext.superlu.factor import factor
+        from petram.ext.superlu.factor import factor, HWPM_AVAILABLE 
         from petram.helper.mpi_recipes import collective_call
 
         def canonicalize():
@@ -392,6 +398,13 @@ class SuperLUDistSolver(SuperLUSolverBase):
         counts = self.comm.allgather(matrix.shape[0])
         first = sum(counts[:self.comm.rank])
 
+        options = {}
+        if self.gui.dist_hwpm:
+            if not HWPM_AVAILABLE
+                raise RuntimeError(
+                    "HWPM row matching requires an HWPM-enabled Petra-M--Extra build")
+            options["row_matching"] = "hwpm"
+
         start = time.perf_counter()
         self._superlu = factor(
             matrix, comm=self.comm, first_row=first,
@@ -399,7 +412,7 @@ class SuperLUDistSolver(SuperLUSolverBase):
             equil=self.gui.dist_equil,
             replace_tiny_pivot=self.gui.dist_replace_tiny_pivot,
             refinement=self.gui.dist_refinement,
-            log_statistics=self.gui.dist_log_statistics)
+            log_statistics=self.gui.dist_log_statistics, **options)
         dprint1('SuperLU_DIST factorization:', time.perf_counter()-start,
                 's; MPI ranks:', self.comm.size, 'grid:', self._superlu.process_grid,
                 debug.format_memory_usage())
