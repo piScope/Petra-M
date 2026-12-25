@@ -398,7 +398,7 @@ def setup_figure(fig, fig2, *, view_only=False, ipage=0):
 
     aspect = fig2.property(
         fig2.get_axes() if view_only else fig2.get_axes(0), 'aspect')
-    fig.property(fig.get_axes() if view_only else fig.get_axes(0),
+    fig.property(fig.get_axes(iaxes=isec) if view_only else fig.get_axes(0),
                  'aspect', aspect)
 
     xlim = fig2.xlim()
