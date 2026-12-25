@@ -548,8 +548,8 @@ class MFEM_ModelRoot(Model):
         super(MFEM_ModelRoot, self).__init__(**kwargs)
         self.saved_data_version = CURRENT_SAVED_DATA_VERSION
         if use_saved_version is not None:
-            self._saved_data_version = validate_saved_data_version(use_saved_version)
-            self.saved_data_version = self._saved_data_version
+            self.saved_data_version = validate_saved_data_version(use_saved_version)
+            self._schema_version_established = True
         self['General'] = MFEM_GeneralRoot()
 
         if has_geom:
@@ -563,6 +563,12 @@ class MFEM_ModelRoot(Model):
         from petram.helper.variables import Variables
         self._variables = Variables()
         self._parameters = {}
+
+    def __setstate__(self, state):
+        super().__setstate__(state)
+        if 'saved_data_version' not in self._saved_attributes:
+            self.saved_data_version = 0
+        self._schema_version_established = True
 
     def attribute_set(self, v):
         from petram.helper.variables import Variables

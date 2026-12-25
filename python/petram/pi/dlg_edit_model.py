@@ -20,8 +20,7 @@ except ImportError:
     from wx.lib.mixins import treemixin
 
 from petram.mfem_model import MFEM_ModelRoot
-from petram.model import (apply_model_compatibility, format_compatibility_findings,
-                          CURRENT_SAVED_DATA_VERSION)
+from petram.model import apply_model_compatibility, format_compatibility_findings
 
 from ifigure.ifigure_config import rcdir
 petram_model_scratch = os.path.join(rcdir, 'petram_model_scratch')
@@ -371,7 +370,7 @@ class DlgEditModel(SimpleFramePlus):
         mm = [self.model.GetItem(ii) for ii in indices]
         base = [m.split_digits()[0] for m in mm]
 
-        version = getattr(self.model.root(), 'saved_data_version', CURRENT_SAVED_DATA_VERSION)
+        version = self.model.root().saved_data_version
         _copied_item = (base, mm, version)
 
         fid = open(petram_model_scratch, 'wb')
@@ -437,7 +436,7 @@ class DlgEditModel(SimpleFramePlus):
             nums.append(int(num))
 
         parent.insert_item(index+1, base+str(int(max(nums))+1), newmm)
-        version = getattr(self.model.root(), 'saved_data_version', CURRENT_SAVED_DATA_VERSION)
+        version = self.model.root().saved_data_version
         findings = apply_model_compatibility(newmm, source_version=version)
         if findings:
             dialog.message(parent=self, title='Model compatibility',

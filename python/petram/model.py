@@ -39,8 +39,7 @@ def apply_model_compatibility(model, source_version=None):
     """
     whole_model = source_version is None
     if whole_model:
-        source_version = getattr(model, '_saved_data_version',
-                                 getattr(model, 'saved_data_version', CURRENT_SAVED_DATA_VERSION))
+        source_version = model.saved_data_version
     source_version = validate_saved_data_version(source_version)
     findings = []
     if source_version < CURRENT_SAVED_DATA_VERSION:
@@ -49,7 +48,7 @@ def apply_model_compatibility(model, source_version=None):
             findings.extend(node.translate_attribute_set(source_version))
     if whole_model:
         model.saved_data_version = CURRENT_SAVED_DATA_VERSION
-        model._saved_data_version = CURRENT_SAVED_DATA_VERSION
+        model._schema_version_established = True
     return findings
 
 
@@ -57,9 +56,8 @@ def report_model_compatibility(model, report):
     """
     Run compatibility and deliver pending findings to the first consumer.
     """
-    findings = getattr(model, '_compatibility_findings', [])
-    findings = [*findings, *apply_model_compatibility(model)]
-    model._compatibility_findings = []
+    findings = [*model._compatibility_findings, *apply_model_compatibility(model)]
+    model._compatibility_findings = ()
     if findings:
         report(findings)
 
@@ -146,7 +144,6 @@ class RestorableOrderedDict(ABC, MutableMapping, Restorable, object):
             self._parent = None
             attributes = dict(state[1])
             self._saved_attributes = frozenset(attributes)
-            self._saved_data_version = attributes.get('saved_data_version', 0)
             for attr, value in attributes.items():
                 setattr(self, attr, value)
         except:
@@ -244,7 +241,13 @@ class Model(RestorableOrderedDict):
     unique_child = False
     extra_diagnostic_print = False
     accepts_attribute_version = False
-    compatibility_class = None
+    # Detached nodes use current defaults. Only the model root persists a version.
+    saved_data_version = CURRENT_SAVED_DATA_VERSION
+    _schema_version_established = False
+    _compatibility_findings = ()
+    # Python factories assign fields directly. JSON and pickle record explicit names.
+    _saved_attributes = None
+    compatibility_steps = {}
     introduced_attribute_versions = {}
     retired_attribute_versions = {}
 
@@ -391,9 +394,7 @@ class Model(RestorableOrderedDict):
         self.update_attribute_set()
 
     def retired_attributes(self):
-        root = self.root()
-        version = getattr(root, 'saved_data_version',
-                          getattr(root, '_saved_data_version', CURRENT_SAVED_DATA_VERSION))
+        version = self.root().saved_data_version
         return {name for name, retired in self.retired_attribute_versions.items()
                 if retired <= version}
 
@@ -414,23 +415,15 @@ class Model(RestorableOrderedDict):
         """
         Apply registered target-version steps to this node.
         """
-        compatibility = self.compatibility_class
-        if compatibility is None:
-            return []
         findings = []
         reset = set()
-        for target, outputs in sorted(compatibility.outputs.items()):
+        for target, (outputs, translate) in sorted(self.compatibility_steps.items()):
             if not source_version < target <= CURRENT_SAVED_DATA_VERSION:
                 continue
             if reset.intersection(outputs):
                 continue
-            rule = f'translate_attribute_set_{target}'
             try:
-                values = getattr(compatibility, rule)(self)
-                if values is None:
-                    continue
-                if set(values) != set(outputs):
-                    raise ValueError('Translation returned fields other than its declared outputs.')
+                values = translate(self)
             except Exception as error:
                 defaults = self.attribute_set({})
                 values = {name: defaults[name] for name in outputs}
@@ -438,13 +431,17 @@ class Model(RestorableOrderedDict):
                 outcome = 'fallback'
                 message = f'{error}. Reset {", ".join(outputs)} to current defaults.'
             else:
+                if values is None:
+                    continue
+                if set(values) != set(outputs):
+                    raise ValueError(f'{translate.__qualname__} returned fields other than its declared outputs.')
                 outcome = 'translated'
                 message = f'Updated {", ".join(outputs)} to settings version {target}.'
             for name, value in values.items():
                 setattr(self, name, value)
             findings.append({
                 'path': self.fullpath() or 'root',
-                'rule': f'{compatibility.__name__}.{rule}',
+                'rule': translate.__qualname__,
                 'target_version': target,
                 'fields': tuple(outputs),
                 'outcome': outcome,
@@ -906,8 +903,8 @@ class Model(RestorableOrderedDict):
         if version is None:
             version = 0
             root = self.root()
-            if not hasattr(root, '_saved_data_version'):
-                root._saved_data_version = 0
+            if not root._schema_version_established:
+                root._schema_version_established = True
                 root.saved_data_version = 0
         version = validate_saved_data_version(version)
         if name not in self:
@@ -1014,7 +1011,7 @@ class Model(RestorableOrderedDict):
 
         model_dict = OrderedDict((
             ('format_version', 1),
-            ('saved_data_version', getattr(self, 'saved_data_version', CURRENT_SAVED_DATA_VERSION)),
+            ('saved_data_version', self.root().saved_data_version),
             ('model', node_to_dict(self, 'Root')),
         ))
         with open(os.path.join(dir, filename), 'w') as fid:
@@ -1028,7 +1025,7 @@ class Model(RestorableOrderedDict):
         if script is None:
             self.set_script_idx()
             script = []
-            version = getattr(self, 'saved_data_version', CURRENT_SAVED_DATA_VERSION)
+            version = self.root().saved_data_version
             script.append(f'saved_data_version = {version}')
             script.append('obj1 = MFEM_ModelRoot(use_saved_version=saved_data_version)')
 
@@ -1480,8 +1477,8 @@ def load_model_script(path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     model = module.make_model()
-    if not hasattr(model, '_saved_data_version'):
-        model._saved_data_version = 0
+    if not model._schema_version_established:
+        model.saved_data_version = 0
     model._compatibility_findings = apply_model_compatibility(model)
     return model
 
@@ -1603,6 +1600,6 @@ def load_model_json(path):
         raise ValueError("{}: model: failed to construct root class {}: {}".format(
             filename, root_data['class'], exc)) from exc
     restore_node(root_data, model, root_data['name'])
-    model._saved_data_version = source_version
+    model.saved_data_version = source_version
     model._compatibility_findings = apply_model_compatibility(model)
     return model

@@ -1213,18 +1213,14 @@ data = [("order", VtableElement("order", type='int',
                                 default=1, tip="element order",))]
 
 
-class PhysModuleCompatibility:
-    outputs = {1: ('sel_index',)}
-
-    @staticmethod
-    def translate_attribute_set_1(obj):
-        if isinstance(obj.sel_index, str) and obj.sel_index == 'all':
-            return {'sel_index': ['all']}
-        return None
+def translate_attribute_set_1(obj):
+    if isinstance(obj.sel_index, str) and obj.sel_index == 'all':
+        return {'sel_index': ['all']}
+    return None
 
 
 class PhysModule(Phys):
-    compatibility_class = PhysModuleCompatibility
+    compatibility_steps = {1: (('sel_index',), translate_attribute_set_1)}
     hide_ns_menu = False
     dim_fixed = True  # if ndim of physics is fixed
     can_rename = False
