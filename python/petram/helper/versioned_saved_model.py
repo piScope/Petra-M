@@ -5,13 +5,51 @@ CURRENT_VERSION is the supported settings schema. Each model saves one source ve
 On the linked tree, run inherited steps in target order above the saved version.
 A failed step resets only its declared outputs to fresh current defaults.
 This design requires defaults from attribute_set() stay fixed. Introduce a new field to change one.
-retired_attributes() omits retired fields from saves. Legacy defaults support translation.
+Versioned defaults restore historical fields and determine which fields retire.
 """
 from petram.debug import init_dprints
 
 
 CURRENT_VERSION = 1
 dprint1 = init_dprints('VERSIONED_SAVED_MODEL')[0]
+
+
+def _attribute_snapshots(owner):
+    prefix = 'attribute_set_'
+    return {
+        int(name[len(prefix):]): method
+        for name, method in vars(owner).items()
+        if name.startswith(prefix) and name[len(prefix):].isdecimal()
+    }
+
+
+def collect_attribute_defaults(node, version, values=None):
+    """
+    Combine ordinary defaults with the latest class-local snapshot per MRO level.
+    """
+    defaults = node.attribute_set({} if values is None else dict(values))
+    for owner in reversed(type(node).__mro__):
+        snapshots = _attribute_snapshots(owner)
+        selected = max((number for number in snapshots if number <= version), default=None)
+        if selected is not None:
+            defaults.update(snapshots[selected](node, {}))
+    return defaults
+
+
+def collect_historical_defaults(node, version):
+    """
+    Collect the most recent defaults for fields declared before the given version.
+    """
+    versions = {
+        number
+        for owner in type(node).__mro__
+        for number in _attribute_snapshots(owner)
+        if number < version
+    }
+    defaults = {}
+    for number in sorted(versions):
+        defaults.update(collect_attribute_defaults(node, number))
+    return defaults
 
 
 def apply_model_compatibility(model, source_version=None):
@@ -22,9 +60,10 @@ def apply_model_compatibility(model, source_version=None):
     if whole_model:
         source_version = model.saved_data_version
     findings = []
-    if source_version < CURRENT_VERSION:
-        for node in model.walk():
-            node.restore_legacy_attributes(source_version)
+    for node in model.walk():
+        node.update_attribute_set(version=source_version)
+        if source_version < CURRENT_VERSION:
+            node.update_attribute_set()
             findings.extend(node.translate_attribute_set(source_version))
     if whole_model:
         model.saved_data_version = CURRENT_VERSION

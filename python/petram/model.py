@@ -205,8 +205,6 @@ class Model(RestorableOrderedDict):
     # Python factories assign fields directly. JSON and pickle record explicit names.
     _saved_attributes = None
     compatibility_steps = {}
-    introduced_attribute_versions = {}
-    retired_attribute_versions = {}
 
     @classmethod
     def fancy_menu_name(cls):
@@ -224,8 +222,7 @@ class Model(RestorableOrderedDict):
 
         if not hasattr(self, 'init_attr'):
             self.init_attr = True
-            self.update_attribute_set(kw=kwargs)
-            self.restore_legacy_attributes(version)
+            self.update_attribute_set(kw=kwargs, version=version)
 
     @property
     def has_4th_panel(self):
@@ -323,11 +320,13 @@ class Model(RestorableOrderedDict):
 
         return self._sel_index
 
-    def update_attribute_set(self, kw=None):
-        if kw is None:
-            kw = {}
-        d = self.attribute_set(kw)
-        self.do_update_attribute_set(d)
+    def get_attribute_defaults(self, version=None, values=None):
+        if version is None:
+            version = versioned_saved_model.CURRENT_VERSION
+        return versioned_saved_model.collect_attribute_defaults(self, version, values)
+
+    def update_attribute_set(self, kw=None, *, version=None):
+        self.do_update_attribute_set(self.get_attribute_defaults(version, kw))
 
     def do_update_attribute_set(self, d):
         for k in d:
@@ -339,10 +338,10 @@ class Model(RestorableOrderedDict):
 
     def attribute(self, *args, **kwargs):
         if 'showall' in kwargs:
-            return {x: self.attribute(x) for x in self.attribute_set({}).keys()}
+            return {x: self.attribute(x) for x in self.get_attribute_defaults()}
 
         if len(args) == 0:
-            return list(self.attribute_set({}).keys())
+            return list(self.get_attribute_defaults())
         elif len(args) == 1:
             if hasattr(self, args[0]):
                 return getattr(self, args[0])
@@ -360,25 +359,14 @@ class Model(RestorableOrderedDict):
 
     def __setstate__(self, state):
         super(Model, self).__setstate__(state)
-        self.update_attribute_set()
+        self.do_update_attribute_set(self.attribute_set({}))
 
     def retired_attributes(self):
         version = self.root().saved_data_version
-        return {name for name, retired in self.retired_attribute_versions.items()
-                if retired <= version}
-
-    def legacy_attribute_defaults(self):
-        """
-        Supply fresh defaults for retired settings that translators still read.
-        """
-        return {}
-
-    def restore_legacy_attributes(self, version):
-        for name, value in self.legacy_attribute_defaults().items():
-            introduced = self.introduced_attribute_versions.get(name, 0)
-            retired = self.retired_attribute_versions[name]
-            if introduced <= version < retired and not hasattr(self, name):
-                setattr(self, name, value)
+        historical = versioned_saved_model.collect_historical_defaults(self, version)
+        if not historical:
+            return set()
+        return historical.keys() - self.get_attribute_defaults(version).keys()
 
     def translate_attribute_set(self, source_version):
         """
@@ -394,7 +382,7 @@ class Model(RestorableOrderedDict):
             try:
                 values = translate(self)
             except Exception as error:
-                defaults = self.attribute_set({})
+                defaults = self.get_attribute_defaults()
                 values = {name: defaults[name] for name in outputs}
                 reset.update(outputs)
                 outcome = 'fallback'
@@ -897,10 +885,14 @@ class Model(RestorableOrderedDict):
 
     def save_attribute_set(self, skip_def_check):
         ans = []
-        defvalue = self.attribute_set(dict())
+        version = self.root().saved_data_version
+        defvalue = self.get_attribute_defaults(version)
         retired = self.retired_attributes()
+        # A module can keep saving selected historical fields during migration.
+        historical = versioned_saved_model.collect_historical_defaults(self, version)
+        fields = dict.fromkeys([*defvalue, *historical])
 
-        for attr in self.attribute():
+        for attr in fields:
             if attr.startswith("_") or attr in retired or attr == 'saved_data_version':
                 continue
             if hasattr(self, attr+"_txt"):
@@ -909,6 +901,10 @@ class Model(RestorableOrderedDict):
                 continue
 
             value = self.attribute(attr)
+            if attr not in defvalue:
+                if hasattr(self, attr):
+                    ans.append(attr)
+                continue
             mycheck = True
 
             try:
