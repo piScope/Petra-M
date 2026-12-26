@@ -3877,6 +3877,8 @@ class Engine(object):
                 os.remove(os.path.join(d, file))
             if file.startswith('sol_extended'):
                 os.remove(os.path.join(d, file))
+            if file.startswith('solmetadata_'):
+                os.remove(os.path.join(d, file))
             if file.startswith('probe'):
                 os.remove(os.path.join(d, file))
             if file.startswith('matrix'):
