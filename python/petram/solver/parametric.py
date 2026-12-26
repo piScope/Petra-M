@@ -489,6 +489,7 @@ class Parametric(SolveStep, NS_mixin):
 
         for kcase, case in enumerate(scanner):
             od = self.go_case_dir(engine, kcase, True)
+            engine.build_ns()
 
             is_first = True
             for s in ssteps:
