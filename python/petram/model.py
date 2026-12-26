@@ -215,14 +215,19 @@ class Model(RestorableOrderedDict):
         return cls.fancy_menu_name()
 
     def __init__(self, **kwargs):
-        version = kwargs.pop('attribute_version', versioned_saved_model.CURRENT_VERSION)
         super(Model, self).__init__()
         self._parent = None
         self._hook = None
 
         if not hasattr(self, 'init_attr'):
             self.init_attr = True
+            saved_version = versioned_saved_model.take_construction_version(self)
+            version = kwargs.pop('attribute_version', None)
+            if version is None:
+                version = saved_version
             self.update_attribute_set(kw=kwargs, version=version)
+            if saved_version is not None and saved_version < versioned_saved_model.CURRENT_VERSION:
+                self.update_attribute_set()
 
     @property
     def has_4th_panel(self):
@@ -868,10 +873,7 @@ class Model(RestorableOrderedDict):
             raise ValueError(f"Unsupported saved settings version {version!r}")
 
         if name not in self:
-            if cls.accepts_attribute_version:
-                self[name] = cls(attribute_version=version)
-            else:
-                self[name] = cls()
+            self[name] = versioned_saved_model.construct_saved_node(cls, version)
         return self[name]
 
     def set_script_idx(self, idx=1):

@@ -7,11 +7,38 @@ A failed step resets only its declared outputs to fresh current defaults.
 This design requires defaults from attribute_set() stay fixed. Introduce a new field to change one.
 Versioned defaults restore historical fields and determine which fields retire.
 """
+from contextvars import ContextVar
+
 from petram.debug import init_dprints
 
 
 CURRENT_VERSION = 1
 dprint1 = init_dprints('VERSIONED_SAVED_MODEL')[0]
+_saved_construction = ContextVar('saved_model_construction', default=None)
+
+
+def construct_saved_node(cls, version):
+    """
+    Make the source version available to one matching Base initialization.
+    """
+    token = _saved_construction.set((cls, version))
+    try:
+        if cls.accepts_attribute_version:
+            return cls(attribute_version=version)
+        return cls()
+    finally:
+        _saved_construction.reset(token)
+
+
+def take_construction_version(node):
+    """
+    Consume the source version before the subclass creates any children.
+    """
+    pending = _saved_construction.get()
+    if pending is not None and type(node) is pending[0]:
+        _saved_construction.set(None)
+        return pending[1]
+    return None
 
 
 def _attribute_snapshots(owner):
