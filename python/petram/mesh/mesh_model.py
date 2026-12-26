@@ -444,6 +444,7 @@ class MeshGenerator(Mesh):
 
 
 class MeshFile(MeshGenerator):
+    relocatable_input_attribute = 'path'
     has_2nd_panel = False
 
     def __init__(self, parent=None, **kwargs):

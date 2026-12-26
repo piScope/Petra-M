@@ -94,6 +94,8 @@ def MFEM_menus(parent):
     menu4 = [("+Export Model...", self.onSaveModel, None),
              ("Binary...", self.onSaveModel, None),
              ("Script/JSON/Data Files...", self.onSaveModelS, None),
+             ("Script/JSON/Data Files (relocatable) ...",
+              lambda evt: self.onSaveModelS(evt, relocatable=True), None),
              ("!", None, None),
              ("---", None, None),
              ("Reset Model", self.onResetModel, None),
@@ -1228,7 +1230,7 @@ class MFEMViewer(BookViewer):
 
         self.engine.preprocess_ns(self.model.namespaces, self.model.datasets)
 
-    def _check_model_export_directory(self, path):
+    def _check_model_export_directory(self, path, extra_inputs=()):
         """
         Reject cleanup that would delete project files or model inputs.
         """
@@ -1237,7 +1239,7 @@ class MFEMViewer(BookViewer):
         if os.path.commonpath((destination, project)) in (destination, project):
             raise ValueError('Export cleanup overlaps the active project: ' +
                              project + '\nSelect a separate export folder.')
-        protected = []
+        protected = list(extra_inputs)
         for name, script in self.model.namespaces.get_children():
             protected.append(script.path2fullpath())
 
@@ -1252,13 +1254,13 @@ class MFEMViewer(BookViewer):
             source = os.path.abspath(os.path.expanduser(os.path.expandvars(source)))
             entry = os.path.join(os.path.realpath(os.path.dirname(source)),
                                  os.path.basename(source))
-            for candidate in (entry, os.path.realpath(source)):
+            for candidate in (source, entry, os.path.realpath(source)):
                 if os.path.commonpath((destination, candidate)) == destination:
                     raise ValueError('Export cleanup would remove project files '
                                      'or model inputs: ' + source +
                                      '\nSelect a separate export folder.')
 
-    def onSaveModelS(self, evt):
+    def onSaveModelS(self, evt, *, relocatable=False):
         chooser = wx.DirDialog(
             self, message='Directory to write',
             defaultPath=os.path.expanduser(os.path.expandvars(
@@ -1273,9 +1275,23 @@ class MFEMViewer(BookViewer):
         cleanup_started = False
 
         try:
+            m = self.mfem_model
+            if relocatable:
+                from petram.pi.dlg_relocatbe_export import ask_relocatable_export_paths
+                path = os.path.realpath(path)
+                input_paths = ask_relocatable_export_paths(self, m, path)
+                if input_paths is None:
+                    return
+                inputs = m.relocatable_export_inputs(path, input_paths)
+            else:
+                inputs = ()
+
             entries = os.listdir(path)
             if entries:
-                self._check_model_export_directory(path)
+                if relocatable:
+                    self._check_model_export_directory(path, extra_inputs=inputs)
+                else:
+                    self._check_model_export_directory(path)
 
                 answer = dialog.message(
                     parent=self,
@@ -1288,7 +1304,6 @@ class MFEMViewer(BookViewer):
                     return
 
             self._prepare_model_export()
-            m = self.mfem_model
             m.recored_pkg_versions()
 
             if entries:
@@ -1301,13 +1316,16 @@ class MFEMViewer(BookViewer):
                     else:
                         shutil.rmtree(target)
 
-            previous_source = m['General'].model_source
-            m['General'].model_source = path
-            try:
-                m.generate_script(dir=path)
-            except Exception:
-                m['General'].model_source = previous_source
-                raise
+            if relocatable:
+                m.generate_script(dir=path, relocatable=True, input_paths=input_paths)
+            else:
+                previous_source = m['General'].model_source
+                m['General'].model_source = path
+                try:
+                    m.generate_script(dir=path)
+                except Exception:
+                    m['General'].model_source = previous_source
+                    raise
 
         except Exception:
             message = 'Failed to export model to ' + path

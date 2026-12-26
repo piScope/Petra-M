@@ -2735,6 +2735,7 @@ class healCAD(ImportBase):
 
 class CADImport(ImportBase):
     vt = Vtable(tuple())
+    relocatable_input_attribute = 'cad_file'
 
     def get_datasource_path(self):
         """
@@ -2812,6 +2813,7 @@ class CADImport(ImportBase):
 
 class BrepImport(ImportBase):
     vt = Vtable(tuple())
+    relocatable_input_attribute = 'cad_file'
 
     def get_datasource_path(self):
         """

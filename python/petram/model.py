@@ -243,6 +243,8 @@ class Model(RestorableOrderedDict):
         """
         return None
 
+    relocatable_input_attribute = None
+
     def get_hook(self):
         if not hasattr(self, '_hook'):
             self._hook = None
@@ -936,8 +938,53 @@ class Model(RestorableOrderedDict):
     #
     #  Scirpt generation routines. generate_script calls several helper routines
     #
+    def _export_attributes(self, skip_def_check, relocatable):
+        attrs = self.save_attribute_set(skip_def_check)
+        if relocatable:
+            root = self.root()
+            if self is root:
+                attrs = [attr for attr in attrs if attr not in ('model_path', 'root_path')]
+            elif self is root['General']:
+                attrs = [attr for attr in attrs if attr != 'model_source']
+        return attrs
+
+    def relocatable_export_inputs(self, directory, input_paths=None):
+        """
+        Resolve declared mesh and CAD inputs from the proposed export location.
+        """
+        inputs = []
+        errors = []
+        input_paths = {} if input_paths is None else input_paths
+        for node in self.walk():
+            attr = node.relocatable_input_attribute
+            if attr is None:
+                continue
+            path = input_paths.get(id(node), getattr(node, attr))
+            if not path:
+                continue
+            prefix = '{source}/'
+            relative = path[len(prefix):]
+            if (not path.startswith(prefix) or os.path.isabs(relative) or
+                    any(token in relative for token in ('$', '{'))):
+                errors.append(f'{node.fullpath()}: use a {{source}}-relative input path: {path}')
+                continue
+            target = os.path.abspath(os.path.join(directory, relative))
+            if not os.path.isfile(target):
+                errors.append(f'{node.fullpath()}: input is missing relative to the export: {path}')
+            else:
+                inputs.append(target)
+        if errors:
+            raise ValueError('\n'.join(errors))
+        return inputs
+
+    def _export_attribute_value(self, attr, input_paths):
+        if input_paths and attr == self.relocatable_input_attribute and id(self) in input_paths:
+            return input_paths[id(self)]
+        return self.attribute(attr)
+
     def _generate_script_json(self, skip_def_check=False, dir=None,
-                             filename='model.json'):
+                             filename='model.json', relocatable=False,
+                             input_paths=None):
         """
         Write this model tree as a JSON model description. JSON file is loaded
         using load_model_json.
@@ -947,8 +994,8 @@ class Model(RestorableOrderedDict):
 
         def node_to_dict(node, name):
             attributes = OrderedDict()
-            for attr in sorted(node.save_attribute_set(skip_def_check)):
-                attributes[attr] = repr(node.attribute(attr))
+            for attr in sorted(node._export_attributes(skip_def_check, relocatable)):
+                attributes[attr] = repr(node._export_attribute_value(attr, input_paths))
 
             # The script exporter writes namespace names independently of the
             # normal attribute selection, so keep that behavior here too.
@@ -984,13 +1031,15 @@ class Model(RestorableOrderedDict):
             ('saved_data_version', self.root().saved_data_version),
             ('model', node_to_dict(self, 'Root')),
         ))
+        if relocatable:
+            model_dict['relocatable'] = True
         with open(os.path.join(dir, filename), 'w') as fid:
             json.dump(model_dict, fid, indent=2)
         return model_dict
 
     def _generate_model_script(self, script=None,
                                skip_def_check=False,
-                               dir=None):
+                               dir=None, relocatable=False, input_paths=None):
         # assigne script index if root node
         if script is None:
             self.set_script_idx()
@@ -999,9 +1048,9 @@ class Model(RestorableOrderedDict):
             script.append(f'saved_data_version = {version}')
             script.append('obj1 = MFEM_ModelRoot(use_saved_version=saved_data_version)')
 
-        attrs = self.save_attribute_set(skip_def_check)
+        attrs = self._export_attributes(skip_def_check, relocatable)
         for attr in attrs:
-            value = self.attribute(attr)
+            value = self._export_attribute_value(attr, input_paths)
             script.append(self._script_name + '.'+attr + ' = ' +
                           value.__repr__())
 
@@ -1019,7 +1068,8 @@ class Model(RestorableOrderedDict):
                           ', cls = '+node.__class__.__name__ + ', version=saved_data_version)')
             script = node._generate_model_script(script=script,
                                                  skip_def_check=skip_def_check,
-                                                 dir=dir)
+                                                 dir=dir, relocatable=relocatable,
+                                                 input_paths=input_paths)
             if node.has_ns():
                 if node.get_ns_name() is None:
                     continue
@@ -1029,7 +1079,7 @@ class Model(RestorableOrderedDict):
 
         return script
 
-    def _generate_main_script(self):
+    def _generate_main_script(self, relocatable=False):
 
         script = []
         script.append('import time, datetime')
@@ -1044,6 +1094,9 @@ class Model(RestorableOrderedDict):
         script.append('debug.set_debug_level(debug_level)')
         script.append('')
         script.append('model = make_model()')
+        if relocatable:
+            script.append('model.root_path = os.getcwd()')
+            script.append('model.model_path = os.getcwd()')
         script.append('')
         script.append('eng = Eng(model = model)')
         script.append('eng.show_environment()')
@@ -1102,7 +1155,8 @@ class Model(RestorableOrderedDict):
 
     def generate_script(self, skip_def_check=False, dir=None, nofile=False,
                         parallel=False, filename='model.py',
-                        petram_array_id=0, petram_array_len=1):
+                        petram_array_id=0, petram_array_len=1, *, relocatable=False,
+                        input_paths=None):
         """
         generate script create model.py and model.json
 
@@ -1113,6 +1167,10 @@ class Model(RestorableOrderedDict):
         """
         if dir is None:
             dir = os.getcwd()
+        if relocatable:
+            self.relocatable_export_inputs(dir, input_paths)
+        elif input_paths:
+            raise ValueError('Input path mappings require a relocatable export')
 
         script = []
         script.extend(['import os',
@@ -1167,11 +1225,14 @@ class Model(RestorableOrderedDict):
 
         script2 = self._generate_model_script(
             skip_def_check=skip_def_check,
-            dir=dir)
+            dir=dir, relocatable=relocatable, input_paths=input_paths)
 
         script.append('def make_model():')
         for x in script2:
             script.append(' '*4 + x)
+        if relocatable:
+            script.append('    source_dir = os.path.dirname(os.path.realpath(__file__))')
+            script.append("    obj1['General'].model_source = source_dir")
         script.append(' '*4 + 'return obj1')
 
         script.append('')
@@ -1180,7 +1241,7 @@ class Model(RestorableOrderedDict):
                        '', ])
 
         script.append('')
-        main_script = self._generate_main_script()
+        main_script = self._generate_main_script(relocatable=relocatable)
         for x in main_script:
             script.append(' '*4 + x)
 
@@ -1189,7 +1250,8 @@ class Model(RestorableOrderedDict):
         fid.write('\n'.join(script))
         fid.close()
 
-        self._generate_script_json(skip_def_check=skip_def_check, dir=dir)
+        self._generate_script_json(skip_def_check=skip_def_check, dir=dir,
+                                   relocatable=relocatable, input_paths=input_paths)
 
         return script
 
@@ -1471,7 +1533,7 @@ def load_model_json(path):
     if not isinstance(document, dict):
         fail('document', 'expected an object')
         
-    unknown = set(document) - {'format_version', 'saved_data_version', 'model'}
+    unknown = set(document) - {'format_version', 'saved_data_version', 'model', 'relocatable'}
     if unknown:
         fail('document', 'unknown fields: {}'.format(', '.join(sorted(unknown))))
     if type(document.get('format_version')) is not int or \
@@ -1480,6 +1542,9 @@ def load_model_json(path):
             document.get('format_version')))
     if 'model' not in document or not isinstance(document['model'], dict):
         fail('model', 'expected a model object')
+    relocatable = document.get('relocatable', False)
+    if type(relocatable) is not bool:
+        fail('relocatable', 'expected a Boolean')
 
     source_version = document.get('saved_data_version', 0)
     if source_version > versioned_saved_model.CURRENT_VERSION:
@@ -1571,4 +1636,6 @@ def load_model_json(path):
     restore_node(root_data, model, root_data['name'])
     model.saved_data_version = source_version
     model._compatibility_findings = versioned_saved_model.apply_model_compatibility(model)
+    if relocatable:
+        model['General'].model_source = os.path.dirname(os.path.realpath(path))
     return model
