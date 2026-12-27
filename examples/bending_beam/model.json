@@ -1,0 +1,304 @@
+{
+  "format_version": 1,
+  "saved_data_version": 1,
+  "model": {
+    "name": "Root",
+    "class": "petram.mfem_model.MFEM_ModelRoot",
+    "children": [
+      {
+        "name": "General",
+        "class": "petram.mfem_model.MFEM_GeneralRoot",
+        "attributes": {
+          "sel_index_txt": "'remaining'",
+          "ns_name": "'global'"
+        }
+      },
+      {
+        "name": "Geometry",
+        "class": "petram.mfem_model.MFEM_GeomRoot",
+        "attributes": {
+          "sel_index_txt": "'remaining'"
+        },
+        "children": [
+          {
+            "name": "GmshGeom1",
+            "class": "petram.geom.gmsh_geom_model.GmshGeom",
+            "attributes": {
+              "geom_timestamp": "'Thu Apr 12 13:10:13 2018'",
+              "sel_index_txt": "'remaining'"
+            },
+            "children": [
+              {
+                "name": "Circle1",
+                "class": "petram.geom.geom_primitives.Circle",
+                "attributes": {
+                  "ax1_m_txt": "'[1, 0, 0]'",
+                  "ax2_m_txt": "'[0, 1, 0]'",
+                  "center_m_txt": "'[0, 0, 0]'",
+                  "enabled": "False",
+                  "sel_index_txt": "'remaining'"
+                }
+              },
+              {
+                "name": "Rect1",
+                "class": "petram.geom.geom_primitives.Rect",
+                "attributes": {
+                  "corner_m_txt": "'[0, 0, 0]'",
+                  "edge1_m_txt": "'[1, 0, 0]'",
+                  "edge2_m_txt": "'[0, 1, 0]'",
+                  "sel_index_txt": "'remaining'"
+                }
+              },
+              {
+                "name": "Extrude1",
+                "class": "petram.geom.geom_primitives.Extrude",
+                "attributes": {
+                  "ex_target_txt": "'rec1'",
+                  "exlen_txt": "'4'",
+                  "sel_index_txt": "'remaining'",
+                  "taxis_m_txt": "'[0, 0, 1]'"
+                }
+              },
+              {
+                "name": "Extrude2",
+                "class": "petram.geom.geom_primitives.Extrude",
+                "attributes": {
+                  "ex_target_txt": "'rec2'",
+                  "exlen_txt": "'4'",
+                  "sel_index_txt": "'remaining'",
+                  "taxis_m_txt": "'[0, 0, 1]'"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Mesh",
+        "class": "petram.mfem_model.MFEM_MeshRoot",
+        "attributes": {
+          "sel_index_txt": "'remaining'"
+        },
+        "children": [
+          {
+            "name": "MeshGroup1",
+            "class": "petram.mesh.mesh_model.MFEMMesh",
+            "attributes": {
+              "sel_index_txt": "'remaining'"
+            },
+            "children": [
+              {
+                "name": "MeshFile1",
+                "class": "petram.mesh.mesh_model.MeshFile",
+                "attributes": {
+                  "path": "'{source}/../mesh/beam.msh'",
+                  "refine": "1",
+                  "sel_index_txt": "'remaining'"
+                }
+              }
+            ]
+          },
+          {
+            "name": "GmshMesh1",
+            "class": "petram.mesh.gmsh_mesh_model.GmshMesh",
+            "attributes": {
+              "clmax_txt": "'1.0'",
+              "clmin_txt": "'1.0'",
+              "geom_timestamp": "'Thu Apr 12 13:09:38 2018'",
+              "sel_index_txt": "'remaining'"
+            },
+            "children": [
+              {
+                "name": "TransfiniteLine1",
+                "class": "petram.mesh.gmsh_mesh_actions.TransfiniteLine",
+                "attributes": {
+                  "bump_txt": "'0.0'",
+                  "geom_id_txt": "'5, 10, 13, 18, 6, 8, 14,16'",
+                  "num_seg_txt": "'5'",
+                  "progression_txt": "'0.0'",
+                  "sel_index_txt": "'remaining'"
+                }
+              },
+              {
+                "name": "FreeVolume1",
+                "class": "petram.mesh.gmsh_mesh_actions.FreeVolume",
+                "attributes": {
+                  "clmax_txt": "'9'",
+                  "clmin_txt": "'0.0'",
+                  "embed_s_txt": "'0.0'",
+                  "enabled": "False",
+                  "geom_id_txt": "'5, 6, 10,8'",
+                  "sel_index_txt": "'remaining'"
+                }
+              },
+              {
+                "name": "TransfiniteLine2",
+                "class": "petram.mesh.gmsh_mesh_actions.TransfiniteLine",
+                "attributes": {
+                  "bump_txt": "'0.0'",
+                  "num_seg_txt": "'2'",
+                  "progression_txt": "'0.0'",
+                  "sel_index_txt": "'remaining'"
+                }
+              },
+              {
+                "name": "FreeVolume2",
+                "class": "petram.mesh.gmsh_mesh_actions.FreeVolume",
+                "attributes": {
+                  "clmax_txt": "'1'",
+                  "clmin_txt": "'1'",
+                  "sel_index_txt": "'remaining'"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Phys",
+        "class": "petram.mfem_model.MFEM_PhysRoot",
+        "attributes": {
+          "sel_index_txt": "'remaining'"
+        },
+        "children": [
+          {
+            "name": "WF1",
+            "class": "petram.phys.wf.wf_model.WF",
+            "attributes": {
+              "dep_vars_base_txt": "'U,V,W'",
+              "dim": "3",
+              "ind_vars": "'x, y, z'",
+              "ndim": "3",
+              "vdim": "3"
+            },
+            "children": [
+              {
+                "name": "Domain",
+                "class": "petram.phys.wf.wf_model.WF_DefDomain",
+                "attributes": {
+                  "sel_index_txt": "'remaining'",
+                  "sel_readonly": "True"
+                },
+                "children": [
+                  {
+                    "name": "WeakDomainBilinConstraint1",
+                    "class": "petram.phys.wf.wf_constraints.WF_WeakDomainBilinConstraint",
+                    "attributes": {
+                      "coeff_lambda_txt": "'1,1'",
+                      "integrator": "'ElasticityIntegrator'",
+                      "paired_var": "('WF1', 0)",
+                      "sel_index_txt": "'1'"
+                    }
+                  },
+                  {
+                    "name": "WeakDomainBilinConstraint2",
+                    "class": "petram.phys.wf.wf_constraints.WF_WeakDomainBilinConstraint",
+                    "attributes": {
+                      "coeff_lambda_txt": "'50, 50'",
+                      "integrator": "'ElasticityIntegrator'",
+                      "paired_var": "('WF1', 0)",
+                      "sel_index_txt": "' 2'"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "Boundary",
+                "class": "petram.phys.wf.wf_model.WF_DefBdry",
+                "attributes": {
+                  "sel_index_txt": "'remaining'"
+                },
+                "children": [
+                  {
+                    "name": "Essential1",
+                    "class": "petram.phys.wf.wf_essential.WF_Essential",
+                    "attributes": {
+                      "esse_value_txt": "'0, 1, 0'",
+                      "sel_index_txt": "'11'"
+                    }
+                  },
+                  {
+                    "name": "WeakBdryLinConstraint1",
+                    "class": "petram.phys.wf.wf_constraints.WF_WeakBdryLinConstraint",
+                    "attributes": {
+                      "coeff_lambda_txt": "'0.0, -0.02, 0.0'",
+                      "coeff_type": "'Vector'",
+                      "integrator": "'VectorBoundaryLFIntegrator'",
+                      "sel_index_txt": "'1'"
+                    }
+                  },
+                  {
+                    "name": "Essential2",
+                    "class": "petram.phys.wf.wf_essential.WF_Essential",
+                    "attributes": {
+                      "enabled": "False",
+                      "esse_value_txt": "'0.0, 0.0'",
+                      "esse_vdim_txt": "'0, 2'",
+                      "sel_index_txt": "'10'"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "Point",
+                "class": "petram.phys.wf.wf_model.WF_DefPoint"
+              },
+              {
+                "name": "Pair",
+                "class": "petram.phys.wf.wf_model.WF_DefPair"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "InitialValue",
+        "class": "petram.mfem_model.MFEM_InitRoot",
+        "attributes": {
+          "sel_index_txt": "'remaining'"
+        }
+      },
+      {
+        "name": "PostProcess",
+        "class": "petram.mfem_model.MFEM_PostProcessRoot"
+      },
+      {
+        "name": "Solver",
+        "class": "petram.mfem_model.MFEM_SolverRoot",
+        "attributes": {
+          "sel_index_txt": "'remaining'"
+        },
+        "children": [
+          {
+            "name": "SolveStep1",
+            "class": "petram.solver.solver_model.SolveStep",
+            "children": [
+              {
+                "name": "StdSolver1",
+                "class": "petram.solver.std_solver_model.StdSolver",
+                "attributes": {
+                  "phys_model": "'WF1'",
+                  "sel_index_txt": "'remaining'"
+                },
+                "children": [
+                  {
+                    "name": "Iterative1",
+                    "class": "petram.solver.iterative_model.Iterative",
+                    "attributes": {
+                      "abstol": "1e-09",
+                      "kdim": "200",
+                      "maxiter": "10000",
+                      "preconditioners": "[('UVW', ['GS', 'GS'])]",
+                      "reltol": "1e-09"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "relocatable": true
+}

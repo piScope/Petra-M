@@ -4778,7 +4778,13 @@ class SerialEngine(Engine):
     def X2x(self, X, x):  # RecoverFEMSolution
         fes = x.FESpace()
         if fes.Conforming():
-            pass
+            if isinstance(X, np.ndarray):
+                x.Assign(np.ascontiguousarray(X.reshape(-1)))
+            else:
+                same = (X.Size() == x.Size() and
+                        int(X.GetData()) == int(x.GetData()))
+                if not same:
+                   x.Assign(X)
         else:
             P = fes.GetConformingProlongation()
             if P is not None:

@@ -1,0 +1,230 @@
+{
+  "format_version": 1,
+  "saved_data_version": 1,
+  "model": {
+    "name": "Root",
+    "class": "petram.mfem_model.MFEM_ModelRoot",
+    "children": [
+      {
+        "name": "General",
+        "class": "petram.mfem_model.MFEM_GeneralRoot",
+        "attributes": {
+          "sel_index_txt": "'remaining'",
+          "ns_name": "'global'"
+        }
+      },
+      {
+        "name": "Geometry",
+        "class": "petram.mfem_model.MFEM_GeomRoot",
+        "attributes": {
+          "sel_index_txt": "'remaining'"
+        }
+      },
+      {
+        "name": "Mesh",
+        "class": "petram.mfem_model.MFEM_MeshRoot",
+        "attributes": {
+          "sel_index_txt": "'remaining'"
+        },
+        "children": [
+          {
+            "name": "MeshGroup2",
+            "class": "petram.mesh.mesh_model.MFEMMesh",
+            "attributes": {
+              "sel_index_txt": "'remaining'"
+            },
+            "children": [
+              {
+                "name": "MeshFile1",
+                "class": "petram.mesh.mesh_model.MeshFile",
+                "attributes": {
+                  "path": "'{source}/../mesh/boxbox.msh'",
+                  "refine": "1",
+                  "sel_index_txt": "'remaining'"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Phys",
+        "class": "petram.mfem_model.MFEM_PhysRoot",
+        "attributes": {
+          "sel_index_txt": "'remaining'"
+        },
+        "children": [
+          {
+            "name": "WF1",
+            "class": "petram.phys.wf.wf_model.WF",
+            "attributes": {
+              "dep_vars_base_txt": "'v'",
+              "sel_index_txt": "'2'"
+            },
+            "children": [
+              {
+                "name": "Domain",
+                "class": "petram.phys.wf.wf_model.WF_DefDomain",
+                "attributes": {
+                  "sel_index_txt": "'remaining'",
+                  "sel_readonly": "True"
+                },
+                "children": [
+                  {
+                    "name": "Diffusion",
+                    "class": "petram.phys.wf.wf_constraints.WF_WeakDomainBilinConstraint",
+                    "attributes": {
+                      "coeff_lambda_txt": "'1.0'",
+                      "integrator": "'DiffusionIntegrator'",
+                      "paired_var": "('WF1', 0)",
+                      "sel_index_txt": "'2'",
+                      "use_v_init": "True",
+                      "v_init_txt": "'100'"
+                    }
+                  },
+                  {
+                    "name": "Convection",
+                    "class": "petram.phys.wf.wf_constraints.WF_WeakDomainBilinConstraint",
+                    "attributes": {
+                      "coeff_lambda_txt": "'=[10.0*(abs(x-0.5) < 0.25), 0.0]'",
+                      "coeff_type": "'Vector'",
+                      "integrator": "'ConvectionIntegrator'",
+                      "paired_var": "('WF1', 0)",
+                      "sel_index_txt": "'2'",
+                      "use_v_init": "True",
+                      "v_init_txt": "'100'"
+                    }
+                  },
+                  {
+                    "name": "WeakDomainLinConstraint1",
+                    "class": "petram.phys.wf.wf_constraints.WF_WeakDomainLinConstraint",
+                    "attributes": {
+                      "coeff_lambda_txt": "'1.0'",
+                      "enabled": "False",
+                      "integrator": "'DomainLFIntegrator'",
+                      "sel_index_txt": "'2'",
+                      "v_init_txt": "'10'"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "Boundary",
+                "class": "petram.phys.wf.wf_model.WF_DefBdry",
+                "children": [
+                  {
+                    "name": "Essential1",
+                    "class": "petram.phys.wf.wf_essential.WF_Essential",
+                    "attributes": {
+                      "esse_value_txt": "'1'",
+                      "sel_index_txt": "'2'"
+                    }
+                  },
+                  {
+                    "name": "Essential2",
+                    "class": "petram.phys.wf.wf_essential.WF_Essential",
+                    "attributes": {
+                      "sel_index_txt": "'3'"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "Point",
+                "class": "petram.phys.wf.wf_model.WF_DefPoint"
+              },
+              {
+                "name": "Pair",
+                "class": "petram.phys.wf.wf_model.WF_DefPair",
+                "children": [
+                  {
+                    "name": "DomainProjection1",
+                    "class": "petram.phys.projection.DomainProjection",
+                    "attributes": {
+                      "mapping_tol_txt": "array(b'', dtype='|S1')",
+                      "prj_factor_txt": "array(b'', dtype='|S1')"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "Variable1",
+                "class": "petram.phys.aux_variable.AUX_Variable",
+                "attributes": {
+                  "aux_connection": "OrderedDict({0: ('WF1', 0)})",
+                  "oprt1_0": "'=integral(\"domain\", \"all\")'",
+                  "oprt1_0_txt": "'=integral(\"domain\", \"all\")'",
+                  "oprt2_0": "''",
+                  "oprt2_0_txt": "''",
+                  "oprt_diag_txt": "'-1'",
+                  "rhs_vec_txt": "'0'",
+                  "sel_index_txt": "'remaining'",
+                  "variable_name": "'int_v'"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "InitialValue",
+        "class": "petram.mfem_model.MFEM_InitRoot",
+        "attributes": {
+          "sel_index_txt": "'remaining'"
+        },
+        "children": [
+          {
+            "name": "InitSetting1",
+            "class": "petram.init_model.InitSetting",
+            "attributes": {
+              "init_value_txt": "'0.0'",
+              "phys_model": "'WF1'",
+              "sel_index_txt": "'remaining'"
+            }
+          }
+        ]
+      },
+      {
+        "name": "PostProcess",
+        "class": "petram.mfem_model.MFEM_PostProcessRoot"
+      },
+      {
+        "name": "Solver",
+        "class": "petram.mfem_model.MFEM_SolverRoot",
+        "attributes": {
+          "sel_index_txt": "'remaining'"
+        },
+        "children": [
+          {
+            "name": "SolveStep1",
+            "class": "petram.solver.solver_model.SolveStep",
+            "children": [
+              {
+                "name": "StdSolver1",
+                "class": "petram.solver.std_solver_model.StdSolver",
+                "attributes": {
+                  "phys_model": "'WF1'"
+                },
+                "children": [
+                  {
+                    "name": "Iterative1",
+                    "class": "petram.solver.iterative_model.Iterative",
+                    "attributes": {
+                      "abstol": "1e-10",
+                      "log_level": "1",
+                      "maxiter": "400",
+                      "preconditioners": "[('v', ['GS()', 'GS()']), ('int_v', ['None', 'None'])]",
+                      "reltol": "1e-10",
+                      "solver_type": "'BiCGSTAB'"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "relocatable": true
+}

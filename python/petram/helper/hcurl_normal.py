@@ -248,8 +248,6 @@ def hcurln(fes1, fes2, coeff,
     mesh1 = fes1.GetMesh()
     mesh2 = fes2.GetMesh()
 
-    mesh2.Print("/home/shiraiwa/part.mesh")
-
     if verbose:
         if myid == 0:
             dprint1("NE", mesh1.GetNE(), mesh2.GetNE())
