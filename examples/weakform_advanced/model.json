@@ -1,0 +1,300 @@
+{
+  "format_version": 1,
+  "saved_data_version": 1,
+  "model": {
+    "name": "Root",
+    "class": "petram.mfem_model.MFEM_ModelRoot",
+    "attributes": {
+      "pkg_versions": "{'petram_rf': '26.12.26', 'petram': '26.12.26', 'petram_dpg': '26.6.29', 'petram_rfp': '26.12.3', 'petram_extra': '26.12.26', 'petram_ds': '1.4.0', 'petram_whp': '25.11.28'}"
+    },
+    "children": [
+      {
+        "name": "General",
+        "class": "petram.mfem_model.MFEM_GeneralRoot",
+        "attributes": {
+          "ns_name": "'global'"
+        }
+      },
+      {
+        "name": "Geometry",
+        "class": "petram.mfem_model.MFEM_GeomRoot"
+      },
+      {
+        "name": "Mesh",
+        "class": "petram.mfem_model.MFEM_MeshRoot",
+        "children": [
+          {
+            "name": "CartesianMesh",
+            "class": "petram.mesh.mesh_model.MFEMMesh",
+            "children": [
+              {
+                "name": "TwoCubes",
+                "class": "petram.mesh.mesh_model.Mesh3D",
+                "attributes": {
+                  "xlength_txt": "'1, 1'",
+                  "xnsegs_txt": "'5, 5'",
+                  "ynsegs_txt": "'5'",
+                  "znsegs_txt": "'5'"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Phys",
+        "class": "petram.mfem_model.MFEM_PhysRoot",
+        "children": [
+          {
+            "name": "LeftDiffusion",
+            "class": "petram.phys.wf.wf_model.WF",
+            "attributes": {
+              "dep_vars_base_txt": "'u_L'",
+              "dim": "3",
+              "ind_vars": "'x, y, z'",
+              "ndim": "3",
+              "order_txt": "'2'",
+              "sel_index_txt": "'1'"
+            },
+            "children": [
+              {
+                "name": "Domain",
+                "class": "petram.phys.wf.wf_model.WF_DefDomain",
+                "children": [
+                  {
+                    "name": "Diffusion",
+                    "class": "petram.phys.wf.wf_constraints.WF_WeakDomainBilinConstraint",
+                    "attributes": {
+                      "coeff_lambda_txt": "'1'",
+                      "integrator": "'DiffusionIntegrator'",
+                      "paired_var": "('LeftDiffusion', 0)",
+                      "sel_index_txt": "'1'"
+                    }
+                  },
+                  {
+                    "name": "VolumeLoad",
+                    "class": "petram.phys.wf.wf_constraints.WF_WeakDomainLinConstraint",
+                    "attributes": {
+                      "coeff_lambda_txt": "'3'",
+                      "integrator": "'DomainLFIntegrator'",
+                      "sel_index_txt": "'1'"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "Boundary",
+                "class": "petram.phys.wf.wf_model.WF_DefBdry",
+                "children": [
+                  {
+                    "name": "ZeroValue",
+                    "class": "petram.phys.wf.wf_essential.WF_Essential",
+                    "attributes": {
+                      "esse_value_txt": "'0'",
+                      "sel_index_txt": "'1'"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "Point",
+                "class": "petram.phys.wf.wf_model.WF_DefPoint"
+              },
+              {
+                "name": "Pair",
+                "class": "petram.phys.wf.wf_model.WF_DefPair"
+              },
+              {
+                "name": "IntegralConstraint",
+                "class": "petram.phys.aux_variable.AUX_Variable",
+                "attributes": {
+                  "aux_connection": "OrderedDict({0: ('LeftDiffusion', 0)})",
+                  "oprt1_0": "'=integral(\"domain\", [1])'",
+                  "oprt1_0_txt": "'=integral(\"domain\", [1])'",
+                  "oprt2_0": "'=integral(\"domain\", [1])'",
+                  "oprt2_0_txt": "'=integral(\"domain\", [1])'",
+                  "oprt_diag_txt": "'0'",
+                  "rhs_vec_txt": "'2/3'",
+                  "variable_name": "'lambda_L'"
+                }
+              }
+            ]
+          },
+          {
+            "name": "LeftGradient",
+            "class": "petram.phys.wf.wf_model.WF",
+            "attributes": {
+              "dep_vars_base_txt": "'g_L'",
+              "dim": "3",
+              "element": "'ND_FECollection'",
+              "ind_vars": "'x, y, z'",
+              "ndim": "3",
+              "order_txt": "'2'",
+              "sel_index_txt": "'1'"
+            },
+            "children": [
+              {
+                "name": "Domain",
+                "class": "petram.phys.wf.wf_model.WF_DefDomain",
+                "children": [
+                  {
+                    "name": "VectorMass",
+                    "class": "petram.phys.wf.wf_constraints.WF_WeakDomainBilinConstraint",
+                    "attributes": {
+                      "coeff_lambda_txt": "'-1'",
+                      "integrator": "'VectorFEMassIntegrator'",
+                      "paired_var": "('LeftGradient', 0)",
+                      "sel_index_txt": "'1'"
+                    }
+                  },
+                  {
+                    "name": "MixedGradient",
+                    "class": "petram.phys.wf.wf_constraints.WF_WeakDomainBilinConstraint",
+                    "attributes": {
+                      "coeff_lambda_txt": "'1'",
+                      "integrator": "'MixedVectorGradientIntegrator'",
+                      "paired_var": "('LeftDiffusion', 0)",
+                      "sel_index_txt": "'1'"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "Boundary",
+                "class": "petram.phys.wf.wf_model.WF_DefBdry"
+              },
+              {
+                "name": "Point",
+                "class": "petram.phys.wf.wf_model.WF_DefPoint"
+              },
+              {
+                "name": "Pair",
+                "class": "petram.phys.wf.wf_model.WF_DefPair"
+              }
+            ]
+          },
+          {
+            "name": "RightDiffusion",
+            "class": "petram.phys.wf.wf_model.WF",
+            "attributes": {
+              "dep_vars_base_txt": "'u_R'",
+              "dim": "3",
+              "ind_vars": "'x, y, z'",
+              "ndim": "3",
+              "order_txt": "'2'",
+              "sel_index_txt": "'2'"
+            },
+            "children": [
+              {
+                "name": "Domain",
+                "class": "petram.phys.wf.wf_model.WF_DefDomain",
+                "children": [
+                  {
+                    "name": "Diffusion",
+                    "class": "petram.phys.wf.wf_constraints.WF_WeakDomainBilinConstraint",
+                    "attributes": {
+                      "coeff_lambda_txt": "'2'",
+                      "integrator": "'DiffusionIntegrator'",
+                      "paired_var": "('RightDiffusion', 0)",
+                      "sel_index_txt": "'2'"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "Boundary",
+                "class": "petram.phys.wf.wf_model.WF_DefBdry",
+                "children": [
+                  {
+                    "name": "ZeroValue",
+                    "class": "petram.phys.wf.wf_essential.WF_Essential",
+                    "attributes": {
+                      "esse_value_txt": "'0'",
+                      "sel_index_txt": "'3'"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "Point",
+                "class": "petram.phys.wf.wf_model.WF_DefPoint",
+                "children": [
+                  {
+                    "name": "PointLoad",
+                    "class": "petram.phys.wf.wf_constraints.WF_WeakPointLinConstraint",
+                    "attributes": {
+                      "coeff_lambda_txt": "'1'",
+                      "integrator": "'DomainLFIntegrator'",
+                      "pos_txt": "'[source_point]'",
+                      "sel_readonly": "False"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "Pair",
+                "class": "petram.phys.wf.wf_model.WF_DefPair"
+              },
+              {
+                "name": "PointConstraint",
+                "class": "petram.phys.aux_variable.AUX_Variable",
+                "attributes": {
+                  "aux_connection": "OrderedDict({0: ('RightDiffusion', 0)})",
+                  "oprt1_0": "'=delta(*constraint_point)'",
+                  "oprt1_0_txt": "'=delta(*constraint_point)'",
+                  "oprt2_0": "'=delta(*constraint_point)'",
+                  "oprt2_0_txt": "'=delta(*constraint_point)'",
+                  "oprt_diag_txt": "'0'",
+                  "rhs_vec_txt": "'1/4'",
+                  "variable_name": "'lambda_R'"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "InitialValue",
+        "class": "petram.mfem_model.MFEM_InitRoot"
+      },
+      {
+        "name": "PostProcess",
+        "class": "petram.mfem_model.MFEM_PostProcessRoot"
+      },
+      {
+        "name": "Solver",
+        "class": "petram.mfem_model.MFEM_SolverRoot",
+        "children": [
+          {
+            "name": "Stationary",
+            "class": "petram.solver.solver_model.SolveStep",
+            "children": [
+              {
+                "name": "SolveDiffusion",
+                "class": "petram.solver.std_solver_model.StdSolver",
+                "attributes": {
+                  "phys_model": "'LeftDiffusion, LeftGradient, RightDiffusion'"
+                },
+                "children": [
+                  {
+                    "name": "Iterative",
+                    "class": "petram.solver.iterative_model.Iterative",
+                    "attributes": {
+                      "abstol": "1e-13",
+                      "kdim": "350",
+                      "log_level": "1",
+                      "maxiter": "800",
+                      "preconditioners": "[('u_L', ['GS', 'GS']), ('g_L', ['GS', 'GS']), ('u_R', ['GS', 'GS']), ('lambda_L', ['None', 'None']), ('lambda_R', ['None', 'None'])]",
+                      "reltol": "1e-12"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "relocatable": true
+}

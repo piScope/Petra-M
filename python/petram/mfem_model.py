@@ -353,7 +353,7 @@ class MFEM_PhysRoot(Model):
                                 extra_names = [mm.extra_DoF_name2(i)
                                                for i in range(mm.extra_names_len())]
                             else:
-                                extra_names = [mm.extra_DoF_name2(kfes)]
+                                extra_names = [mm.extra_DoF_name2(k)]
 
                             for name in extra_names:
                                 if not name in extra_vars:
