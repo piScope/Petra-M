@@ -321,7 +321,7 @@ class Engine(object):
         self._cextras.append([None for i in range(n_mat)])
         self._aux_ops.append([None for i in range(n_mat)])
 
-        self._interps.append({})
+        self._interps.append(None)
         self._projections.append({})
         self._projections_hash.append({})
         self._gl_ess_tdofs.append({n: [] for n in self.fes_vars})
@@ -1171,8 +1171,8 @@ class Engine(object):
         self.mask_M = np.array([not update]*R*C*self.n_matrix,
                                dtype=bool).reshape(-1, R, C)
 
+        self.assemble_interp(phys_target)
         for phys in phys_target:
-            self.assemble_interp(phys)  # global interpolation (periodic BC)
             # global interpolation (mesh coupling)
             self.assemble_projection(phys)
 
@@ -1266,8 +1266,8 @@ class Engine(object):
         self.mask_M = np.array([not update]*R*C*self.n_matrix,
                                dtype=bool).reshape(-1, R, C)
 
+        self.assemble_interp(phys_target)
         for phys in phys_target:
-            self.assemble_interp(phys)  # global interpolation (periodic BC)
             # global interpolation (mesh coupling)
             self.assemble_projection(phys)
 
@@ -1501,8 +1501,11 @@ class Engine(object):
             RHS = compute_rhs(MM, B, X)
 
         RHS = self.eliminateBC(A, Ae, X[0], RHS)  # modify RHS and
-        # A and RHS is modifedy by global DoF coupling P
-        A, RHS = self.apply_interp(A, RHS)
+        # A retained for an RHS-only update is already interpolated.
+        if isAnew:
+            A, RHS = self.apply_interp(A, RHS)
+        else:
+            RHS = self.apply_interp(RHS=RHS)
 
         # = [A, X, RHS, Ae,  B,  M, self.dep_vars[:]]
         self.assembled_blocks = [A, X, RHS, Ae,  B,  M, self.dep_vars[:]]
@@ -2253,35 +2256,96 @@ class Engine(object):
                             updated_name.append(key)
         return updated_name
 
-    def assemble_interp(self, phys):
-        names = phys.dep_vars
-        for name in names:
-            gl_ess_tdof1, gl_ess_tdof2 = self.gl_ess_tdofs[name]
-            gl_ess_tdof = gl_ess_tdof1 + gl_ess_tdof2
-            kfes = names.index(name)
-            interp = []
-            for mm in phys.walk():
-                if not mm.enabled:
-                    continue
-                if not mm.has_interpolation_contribution(kfes):
-                    continue
-                interp.append(mm.add_interpolation_contribution(self,
-                                                                ess_tdof=gl_ess_tdof,
-                                                                kfes=kfes))
-            # merge all interpolation constraints
-            P = None
-            nonzeros = []
-            zeros = []
-            for P0, nonzeros0, zeros0 in interp:
-                if P is None:
-                    P = P0
-                    zeros = zeros0
-                    noneros = nonzeros0
-                else:
-                    P = P.dot(P0)
-                    zeros = np.hstack((zeros, zeros0))
-                    nonzeros = np.hstack((nonzeros, nonzeros0))
-            self.interps[name] = (P, nonzeros, zeros)
+    def assemble_interp(self, phys_target):
+        """
+        Assemble the interpolation map in the engine's dependent-variable order.
+        """
+        full_map = None
+        eliminated = {}
+        for phys in phys_target:
+            names = phys.dep_vars
+            ess_tdofs = [first + second for first, second in
+                        (self.gl_ess_tdofs[name] for name in names)]
+            nodes = [node for node in phys.walk() if node.enabled]
+            merged = self.interp_identity(len(names))
+            field_eliminated = {}
+            has_contribution = False
+            for secondary in (False, True):
+                for node in nodes:
+                    if node.secondary_interp != secondary:
+                        continue
+                    pairs = [(i, j) for i in range(len(names))
+                             for j in range(len(names))
+                             if node.has_interpolation_contribution2(i, j)]
+                    if not pairs:
+                        continue
+                    has_contribution = True
+                    contribution = self.interp_identity(len(names))
+                    node_eliminated = {}
+                    context = {}
+                    if secondary:
+                        context['previous_interp'] = (merged, field_eliminated)
+                    for i, j in pairs:
+                        block, dofs = node.add_interpolation_contribution2(
+                            self, i, j, ess_tdofs[i], ess_tdofs[j], **context)
+                        contribution[i, j] = block
+                        if len(dofs):
+                            name = names[i]
+                            node_eliminated[name] = np.union1d(
+                                node_eliminated.get(name, np.empty(0, dtype=int)), dofs)
+                    # In P.T convention, a secondary map acts first on the
+                    # reduced solution during recovery.
+                    merged = contribution.dot(merged) if secondary else merged.dot(contribution)
+                    for name, dofs in node_eliminated.items():
+                        field_eliminated[name] = np.union1d(
+                            field_eliminated.get(name, np.empty(0, dtype=int)), dofs)
+
+            if has_contribution:
+                if full_map is None:
+                    full_map = self.interp_identity(len(self.dep_vars))
+                offsets = [self.dep_var_offset(name) for name in names]
+                for i, row in enumerate(offsets):
+                    for j, col in enumerate(offsets):
+                        full_map[row, col] = merged[i, j]
+                eliminated.update(field_eliminated)
+        self.interps = None if full_map is None else (full_map, eliminated)
+
+    def interp_identity(self, size):
+        from petram.helper.block_matrix import One
+
+        interp = self.new_blockmatrix((size, size))
+        for i in range(size):
+            interp[i, i] = One()
+        return interp
+
+    def interp_trial_map(self, interp):
+        """
+        Put the stored interpolation map in trial-variable order.
+
+        For a wider system, the trial list can include a field with no
+        corresponding test field. Match both block axes by field name.
+
+            dep_vars = [e1, q]       r_dep_vars = [e1, e2, q]
+
+            [ P_e1e1  P_e1q ]        [ P_e1e1   0   P_e1q ]
+            [ P_qe1   P_qq  ]  -->   [    0     I      0   ]
+                                     [ P_qe1    0   P_qq  ]
+
+        In this example, the system matrix has two block rows and three
+        block columns. The caller applies the transpose of the square
+        trial map on the right, leaving the e2 column unchanged.
+        """
+        if self.dep_vars == self.r_dep_vars:
+            return interp
+
+        trial = self.interp_identity(len(self.r_dep_vars))
+        offsets = {name: i for i, name in enumerate(self.r_dep_vars)}
+        common = [(i, offsets[name]) for i, name in enumerate(self.dep_vars)
+                  if name in offsets]
+        for i, row in common:
+            for j, col in common:
+                trial[row, col] = interp[i, j]
+        return trial
 
     def assemble_projection(self, phys):
         pass
@@ -2805,53 +2869,46 @@ class Engine(object):
         return np.hstack(ret)
 
     def apply_interp(self, A=None, RHS=None):
-        ''''
-        without interpolation, matrix become
-              [ A    B ][x]   [b]
-              [        ][ ] = [ ]
-              [ C    D ][l]   [c],
-        where B, C, D is filled as extra
-        if P is not None:
-              [ P A P^t  P B ][y]   [P b]
-              [              ][ ] = [   ]
-              [ C P^t     D  ][l]   [ c ]
-        and
-             x  = P^t y
-        '''
-        # import traceback
-        # traceback.print_stack()
-        for name in self.interps:
-            idx1 = self.dep_var_offset(name)
-            idx2 = self.r_dep_var_offset(name)
-            P, nonzeros, zeros = self.interps[name]
-            if P is None:
-                continue
+        """
+        Apply the merged interpolation and pad the eliminated solve slots.
 
+        Before interpolation, the field and auxiliary equations are
+
+            [ A  B ] [ x ]   [ b ]
+            [ C  D ] [ l ] = [ c ].
+
+        With x = P.T @ y and an identity map on the auxiliary unknown l,
+        the transformed equations before padding are
+
+            [  conj(P) A P.T  conj(P) B ] [ y ]   [ conj(P) b ]
+            [      C P.T          D     ] [ l ] = [     c     ].
+
+        """
+        if self.interps is not None:
+            interp, eliminated = self.interps
+            left = interp.conjugate()
             if A is not None:
-                shape = A.shape
-                A1 = A[idx1, idx2]
-                A1 = A1.rap(P.transpose())
-                A1.resetRow(zeros, inplace=True)
-                A1.setDiag(zeros, 1.0)
-                A[idx1, idx2] = A1
-
-                PP = P.conj(inplace=True)
-                for i in range(shape[1]):
-                    if idx1 == i:
-                        continue
-                    if A[idx1, i] is not None:
-                        A[idx1, i] = PP.dot(A[idx1, i])
-                P = PP.conj(inplace=True)
-                PP = P.transpose()
-                for i in range(shape[0]):
-                    if idx2 == i:
-                        continue
-                    if A[i, idx2] is not None:
-                        A[i, idx2] = A[i, idx2].dot(PP)
+                right = self.interp_trial_map(interp).transpose()
+                A = left.dot(A).dot(right)
+                for name, dofs in eliminated.items():
+                    row = self.dep_var_offset(name)
+                    col = self.r_dep_var_offset(name)
+                    for j in range(A.shape[1]):
+                        if A[row, j] is not None:
+                            A[row, j].resetRow(dofs)
+                    for i in range(A.shape[0]):
+                        if A[i, col] is not None and i != row:
+                            A[i, col].resetCol(dofs)
+                    if A[row, col] is None:
+                        A[row, col] = interp[row, row] * 0.0
+                    A[row, col].resetCol(dofs)
+                    A[row, col].setDiag(dofs, 1.0)
             if RHS is not None:
-                RHS[idx1] = P.conj(inplace=True).dot(RHS[idx1])
-                RHS[idx1].resetRow(zeros)
-                P.conj(inplace=True)
+                RHS = left.dot(RHS)
+                for name, dofs in eliminated.items():
+                    row = self.dep_var_offset(name)
+                    if RHS[row, 0] is not None:
+                        RHS[row, 0].resetRow(dofs)
 
         if A is not None and RHS is not None:
             return A, RHS
@@ -2998,17 +3055,18 @@ class Engine(object):
     #
 
     def split_sol_array(self, sol):
+        if self.interps is not None:
+            interp, _ = self.interps
+            physical = self.interp_trial_map(interp).transpose().dot(sol)
+            for j in range(len(self.r_dep_vars)):
+                sol[j, 0] = physical[j, 0]
+
         s = [None]*len(self.r_fes_vars)
         # nicePrint("sol", sol, self._rdep_vars)
         for name in self.fes_vars:
             # print name
             j = self.r_dep_var_offset(name)
             sol_section = sol[j, 0]
-
-            if name in self.interps:
-                P, nonzeros, zeros = self.interps[name]
-                if P is not None:
-                    sol_section = (P.transpose()).dot(sol_section)
 
             ifes = self.r_ifes(name)
             s[ifes] = sol_section
@@ -3017,7 +3075,7 @@ class Engine(object):
         e = []
         for name in self.dep_vars:
             if not self.isFESvar(name):
-                e.append(sol[self.dep_var_offset(name)])
+                e.append(sol[self.r_dep_var_offset(name)])
         # nicePrint(s, e)
         return s, e
 

@@ -37,8 +37,9 @@ class One(object):
     An identity matrix (used in P and mimic 1*X = X)
     '''
 
-    def __init__(self, ref):
-        self._shape = ref.shape
+    def __init__(self, ref=None):
+        # Interpolation can use an implicit identity before a block is sized.
+        self._shape = None if ref is None else ref.shape
         self._is_hypre = False
         if hasattr(ref, "GetColPartArray"):
             self._cpart = ref.GetColPartArray()
@@ -65,6 +66,19 @@ class One(object):
 
     def GetRowPartArray(self):
         return self._rpart
+
+    def __add__(self, other):
+        if isinstance(other, chypre.CHypreMat):
+            start, end = other.GetColPartArray()[:2]
+            size = other.shape[1]
+            indices = np.arange(start, end)
+            local = scipy.sparse.csr_matrix(
+                (np.ones(len(indices)), (indices - start, indices)),
+                shape=(end - start, size))
+            identity = chypre.CHypreMat(local, col_starts=[start, end, size])
+        else:
+            identity = scipy.sparse.eye(other.shape[0], format='coo')
+        return other + identity
 
     def __mul__(self, other):
         return other
@@ -656,8 +670,31 @@ class BlockMatrix(object):
     def add_to_element(self, i, j, v):
         if self[i, j] is None:
             self[i, j] = v
+        elif isinstance(v, One):
+            self[i, j] = v + self[i, j]
         else:
             self[i, j] = self[i, j] + v
+
+    def conjugate(self):
+        """
+        Return the entrywise conjugate of the block matrix.
+        """
+        ret = BlockMatrix(self.shape, kind=self.kind)
+        for i in range(self.shape[0]):
+            for j in range(self.shape[1]):
+                block = self[i, j]
+                if block is None:
+                    continue
+                if isinstance(block, One):
+                    ret[i, j] = block
+                elif isinstance(block, chypre.CHypreMat):
+                    real, imag = block
+                    if imag is not None:
+                        imag = mfem.Add(-1.0, imag, 0.0, imag)
+                    ret[i, j] = chypre.CHypreMat(real, imag)
+                else:
+                    ret[i, j] = block.conj()
+        return ret
 
     def dot(self, mat):
         if self.shape[1] != mat.shape[0]:
@@ -669,19 +706,11 @@ class BlockMatrix(object):
         for i in range(shape[0]):
             for j in range(shape[1]):
                 for k in range(self.shape[1]):
-                    if self[i, k] is None:
+                    left, right = self[i, k], mat[k, j]
+                    if left is None or right is None:
                         continue
-                    elif mat[k, j] is None:
-                        continue
-                    elif ret[i, j] is None:
-                        ret[i, j] = self[i, k].dot(mat[k, j])
-                    else:
-                        # print "dot is called here", self[i, k], mat[k, j]
-                        ret[i, j] = ret[i, j] + self[i, k].dot(mat[k, j])
-                    # try:
-                    #    ret[i,j].shape
-                    # except:
-                    #    ret[i,j] = coo_matrix([[ret[i,j]]])
+                    product = left if isinstance(right, One) else left.dot(right)
+                    ret.add_to_element(i, j, product)
         return ret
 
     def get_subblock(self, mask1, mask2):

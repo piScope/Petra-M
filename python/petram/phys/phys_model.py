@@ -323,6 +323,7 @@ class Phys(Model, Vtable_mixin, NS_mixin):
     der_vars_vec = []
 
     has_essential = False
+    secondary_interp = False
     is_secondary_condition = False   # if true, there should be other
     # condtion assigned to the same
     # edge/face/domain
@@ -584,6 +585,23 @@ class Phys(Model, Vtable_mixin, NS_mixin):
 
     def has_interpolation_contribution(self, kfes):
         return False
+
+    def has_interpolation_contribution2(self, kfes1, kfes2):
+        return kfes1 == kfes2 and self.has_interpolation_contribution(kfes1)
+
+    def add_interpolation_contribution2(self, engine, kfes1, kfes2,
+                                        ess_tdof1, ess_tdof2, *,
+                                        previous_interp=None):
+        """
+        Return the block of P and the eliminated true DOF IDs in its row field.
+
+        The indices are the row and column of P, with x = P.T @ y.
+        For secondary interpolation, previous_interp contains the current map
+        in physics field order and its eliminated IDs keyed by field name.
+        """
+        block, _, eliminated = self.add_interpolation_contribution(
+            engine, ess_tdof=ess_tdof1, kfes=kfes1)
+        return block, eliminated
 
     def has_mixed_contribution(self):
         return False
