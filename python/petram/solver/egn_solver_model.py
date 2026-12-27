@@ -242,7 +242,7 @@ class EgnSolver(StdSolver):
         os.chdir(path)
         engine.cleancwd()
 
-        files = ['model.pmfm'] + nsfiles
+        files = ['model.pmfm', 'model_proc.pmfm'] + nsfiles
         for n in files:
             engine.symlink(os.path.join('../', n), n)
 

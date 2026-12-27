@@ -231,6 +231,8 @@ class EvaluatorMPChild(EvaluatorCommon, mp.Process):
 
             if (os.path.basename(model_path) == 'model_proc.pmfm'):
                 s.build_ns()
+            #elif (os.path.basename(model_path) == 'model.pmfm'):
+            #    s.build_ns()
             else:
                 assert False, "model_proc.pmfm not found"
                 # s.run_config()
@@ -449,12 +451,12 @@ class EvaluatorMP(Evaluator):
 
         tmpdir = model.local_sol_path
         file1 = os.path.join(tmpdir, "model_proc.pmfm")
-        file2 = os.path.join(tmpdir, "model.pmfm")
+        #file2 = os.path.join(tmpdir, "model.pmfm")
 
         if os.path.exists(file1):
             self.tasks.put((3, file1), join=True)
-        elif os.path.exists(file2):
-            self.tasks.put((3, file2), join=True)
+        #elif os.path.exists(file2):
+        #    self.tasks.put((3, file2), join=True)
         else:
             assert False, "No model file in " + tmpdir
 

@@ -517,6 +517,7 @@ class FixedStepSolver(TimeDependentSolverInstance):
         self.engine.cleancwd()
         self.save_solution()
         self.engine.symlink('../model.pmfm', 'model.pmfm')
+        self.engine.symlink('../model_proc.pmfm', 'model_proc.pmfm')
         os.chdir(od)
 
     def check_algebraic_eq(self, M):
