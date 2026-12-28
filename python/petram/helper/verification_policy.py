@@ -28,6 +28,15 @@ class BasePolicy:
                 return method(obj)
         return obj.verify_setting()
 
+    def check_with_engine(self, obj, engine):
+        """
+        Run the policy checks, then the model's engine-dependent checks.
+        """
+        result = self.check(obj)
+        if result[0]:
+            return obj.verify_setting2(engine)
+        return result
+
 
 class ClusterSubmission(BasePolicy):
     """

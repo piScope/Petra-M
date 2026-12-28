@@ -460,6 +460,12 @@ class Model(RestorableOrderedDict):
         '''
         return True, '', ''
 
+    def verify_setting2(self, engine):
+        """
+        Check settings that need the current engine or mesh.
+        """
+        return True, '', ''
+
     def GetItemText(self, indices):
         key = ''
         d0 = self

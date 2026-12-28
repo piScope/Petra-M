@@ -878,10 +878,15 @@ class Engine(object):
             if solver is not None:
                 targets.append(solver)
 
+        failures = []
         for target in targets:
             for mm in target.walk_enabled():
-                success, txt, long_txt = policy.check(mm)
-                assert success, mm.fullname() + ':' + (long_txt or txt)
+                success, txt, long_txt = policy.check_with_engine(mm, self)
+                if not success:
+                    failures.append(mm.fullname() + ':' + (long_txt or txt))
+
+        if failures:
+            raise AssertionError('\n'.join(failures))
 
     #
     #  mesh manipulation
