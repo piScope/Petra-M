@@ -1752,7 +1752,9 @@ class Engine(object):
         if init_path is "", then file is read from cwd.
         if file is not found, then it zeroes the gf
         '''
-        dprint1("apply_init_from_file", phys, init_path)
+        from petram.utils import expand_model_path
+        path = expand_model_path(init_path, self.model) or os.getcwd()
+        dprint1("apply_init_from_file", phys, path)
         emesh_idx = phys.emesh_idx
         names = phys.dep_vars
         suffix = self.solfile_suffix()
@@ -1771,9 +1773,6 @@ class Engine(object):
             fr = fr + suffix
             fi = fi + suffix
 
-            path = os.path.expanduser(init_path)
-            if path == '':
-                path = os.getcwd()
             fr = os.path.join(path, fr)
             fi = os.path.join(path, fi)
             meshname = os.path.join(path, meshname)
@@ -1801,7 +1800,7 @@ class Engine(object):
                     assert False, "Solution file (imag) has different length!!!"
                 igf += soli
 
-        check, val = self.load_extra_from_file(init_path)
+        check, val = self.load_extra_from_file(path)
         if check:
             self.sol_extra = val
         else:

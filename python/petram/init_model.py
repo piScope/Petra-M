@@ -1,3 +1,4 @@
+import os
 import traceback
 from petram.model import Model
 from petram.phys.vtable import VtableElement, Vtable, Vtable_mixin
@@ -10,6 +11,23 @@ class InitSetting(Model, Vtable_mixin):
     can_rename = True
     has_2nd_panel = False
     vt_coeff = Vtable(data)
+    relocatable_input_is_directory = True
+
+    @property
+    def relocatable_input_attribute(self):
+        return 'init_path' if self.init_mode == 3 else None
+
+    def get_datasource_path(self):
+        if self.relocatable_input_attribute is None or not self.init_path:
+            return None
+        from petram.utils import expand_model_path
+        return os.path.abspath(expand_model_path(self.init_path, self.root()))
+
+    def _export_attributes(self, skip_def_check, relocatable):
+        attrs = super()._export_attributes(skip_def_check, relocatable)
+        if relocatable and self.relocatable_input_attribute is None:
+            attrs = [attr for attr in attrs if attr != 'init_path']
+        return attrs
 
     @property
     def _global_ns(self):

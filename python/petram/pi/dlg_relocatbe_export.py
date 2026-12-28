@@ -14,7 +14,10 @@ def ask_relocatable_export_paths(parent, model, destination):
             continue
         source = node.get_datasource_path()
         if source is not None:
-            directory, filename = os.path.split(source)
+            if node.relocatable_input_is_directory:
+                directory, filename = source, None
+            else:
+                directory, filename = os.path.split(source)
             groups.setdefault(directory, []).append((node, filename))
     if not groups:
         return {}
@@ -30,7 +33,7 @@ def ask_relocatable_export_paths(parent, model, destination):
 
 class RelocatableExportDialog(wx.Dialog):
     def __init__(self, parent, model, destination, groups):
-        super().__init__(parent, title='Mesh and CAD directory mappings',
+        super().__init__(parent, title='Input directory mappings',
                          style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
         self.model = model
         self.destination = destination
@@ -40,7 +43,7 @@ class RelocatableExportDialog(wx.Dialog):
         instruction = wx.StaticText(
             self, label=f'Export directory: {destination}\n\n'
                         'Set each exported input directory relative to {source}. '
-                        'The export keeps filenames and links to the files in place.')
+                        'The export references the inputs in place.')
         instruction.Wrap(650)
         layout.Add(instruction, 0, wx.EXPAND | wx.ALL, 10)
 
@@ -59,8 +62,11 @@ class RelocatableExportDialog(wx.Dialog):
             control = wx.TextCtrl(panel, value=default)
             row.Add(control, 1, wx.EXPAND)
             directories.Add(row, 0, wx.EXPAND | wx.BOTTOM, 4)
-            filenames = ', '.join(sorted({filename for _, filename in files}))
-            affected = wx.StaticText(panel, label=f'Files: {filenames}')
+            filenames = sorted({filename for _, filename in files
+                                if filename is not None})
+            if any(filename is None for _, filename in files):
+                filenames.append('restart solution directory')
+            affected = wx.StaticText(panel, label=', '.join(filenames))
             affected.Wrap(630)
             directories.Add(affected, 0, wx.EXPAND | wx.BOTTOM, 12)
             self.rows.append((control, files))
@@ -81,7 +87,8 @@ class RelocatableExportDialog(wx.Dialog):
         for control, files in self.rows:
             directory = control.GetValue().strip().rstrip('/')
             for node, filename in files:
-                input_paths[id(node)] = f'{directory}/{filename}'
+                input_paths[id(node)] = (directory if filename is None
+                                         else f'{directory}/{filename}')
         try:
             self.model.relocatable_export_inputs(self.destination, input_paths)
         except ValueError as error:

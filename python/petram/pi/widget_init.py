@@ -3,6 +3,7 @@ import wx
 import wx.grid as gr
 from ifigure.utils.edit_list import TextCtrlCopyPaste
 from petram.helper.init_helper import *
+from petram.utils import PATH_KEYWORDS_HELP
 
 
 class InitSettingPanel(wx.Panel):
@@ -34,6 +35,7 @@ class InitSettingPanel(wx.Panel):
         self.tc4 = TextCtrlCopyPaste(self, wx.ID_ANY, '',
                                      style=wx.TE_PROCESS_ENTER)
         self.bt4 = wx.Button(self, label='Browse...', style=wx.BU_EXACTFIT)
+        self.path_help = wx.StaticText(self, label=PATH_KEYWORDS_HELP)
 
         self.st6_1 = wx.StaticText(self, wx.ID_ANY, '     dwc:  ')
         self.st6_2 = wx.StaticText(self, wx.ID_ANY, '     args: ')
@@ -51,8 +53,11 @@ class InitSettingPanel(wx.Panel):
         sizer2.Add(rb3, 0, wx.EXPAND)
         sizer2.Add(rb4, 0, wx.EXPAND)
         sizer3 = wx.BoxSizer(wx.HORIZONTAL)
+        path_sizer = wx.BoxSizer(wx.VERTICAL)
+        path_sizer.Add(self.tc4, 0, wx.EXPAND | wx.ALL, 2)
+        path_sizer.Add(self.path_help, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 2)
         sizer3.Add(self.st4, 0, wx.ALL, 2)
-        sizer3.Add(self.tc4, 1, wx.EXPAND | wx.ALL, 2)
+        sizer3.Add(path_sizer, 1, wx.EXPAND)
         sizer3.Add(self.bt4, 0, wx.ALL, 2)
         sizer2.Add(sizer3, 0, wx.EXPAND)
         sizer2.Add(rb5, 0, wx.EXPAND)
@@ -118,6 +123,7 @@ class InitSettingPanel(wx.Panel):
         evt.Skip()
 
     def adjust_enables(self, selection):
+        self.path_help.Enable(selection == 3)
         if selection == 3:
             self.st4.Enable(True)
             self.tc4.Enable(True)

@@ -3116,11 +3116,47 @@ class BdrVariable(ExpressionVariable, SurfVariable):
 
 
 def append_suffix_to_expression(expr, vars, suffix):
+    """
+    Insert a field suffix once per identifier.
+
+    The longest declared name or stem wins. Component names can also
+    use the standard grad, curl, and div prefixes.
+    """
     if vars is None:
         return expr + suffix
-    for v in vars:
-        expr = expr.replace(v, v + suffix)
-    return expr
+    if not suffix or not vars:
+        return expr
+
+    import ast
+
+    stems = sorted(vars, key=len, reverse=True)
+    text = expr.lstrip()
+    if not text:
+        return expr
+    tree = ast.parse(text, mode='eval')
+    # AST column offsets count UTF-8 bytes.
+    lines = text.encode().splitlines(keepends=True)
+    edits = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Name):
+            continue
+        row = node.lineno - 1
+        name = lines[row][node.col_offset:node.end_col_offset].decode()
+        stem = next((s for s in stems if name.startswith(s)), None)
+        if stem is None:
+            for prefix in ('grad', 'curl', 'div'):
+                if name.startswith(prefix):
+                    stem = next((prefix + s for s in stems
+                                 if name.startswith(prefix + s)), None)
+                    break
+        if stem is not None:
+            edits.append((row, node.col_offset + len(stem.encode())))
+
+    encoded_suffix = suffix.encode()
+    for row, end in sorted(edits, reverse=True):
+        line = lines[row]
+        lines[row] = line[:end] + encoded_suffix + line[end:]
+    return expr[:len(expr) - len(text)] + b''.join(lines).decode()
 
 
 def add_scalar(solvar, name, suffix, ind_vars, solr,

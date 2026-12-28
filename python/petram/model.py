@@ -239,11 +239,12 @@ class Model(RestorableOrderedDict):
 
     def get_datasource_path(self):
         """
-        Return the external input filename to protect during export, or None.
+        Return the external input path to protect during export, or None.
         """
         return None
 
     relocatable_input_attribute = None
+    relocatable_input_is_directory = False
 
     def get_hook(self):
         if not hasattr(self, '_hook'):
@@ -950,7 +951,7 @@ class Model(RestorableOrderedDict):
 
     def relocatable_export_inputs(self, directory, input_paths=None):
         """
-        Resolve declared mesh and CAD inputs from the proposed export location.
+        Resolve declared external inputs from the proposed export location.
         """
         inputs = []
         errors = []
@@ -962,14 +963,21 @@ class Model(RestorableOrderedDict):
             path = input_paths.get(id(node), getattr(node, attr))
             if not path:
                 continue
+            is_directory = node.relocatable_input_is_directory
             prefix = '{source}/'
-            relative = path[len(prefix):]
-            if (not path.startswith(prefix) or os.path.isabs(relative) or
+            if is_directory and path == '{source}':
+                relative = '.'
+            elif path.startswith(prefix):
+                relative = path[len(prefix):]
+            else:
+                relative = None
+            if (relative is None or os.path.isabs(relative) or
                     any(token in relative for token in ('$', '{'))):
                 errors.append(f'{node.fullpath()}: use a {{source}}-relative input path: {path}')
                 continue
             target = os.path.abspath(os.path.join(directory, relative))
-            if not os.path.isfile(target):
+            exists = os.path.isdir if is_directory else os.path.isfile
+            if not exists(target):
                 errors.append(f'{node.fullpath()}: input is missing relative to the export: {path}')
             else:
                 inputs.append(target)
