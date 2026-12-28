@@ -1283,16 +1283,31 @@ convert function to numba coefficient
 '''
 
 
+def _numba_dependencies(dependency):
+    from petram.phys.pycomplex_coefficient import (PyComplexConstantBase,
+                                                    PyComplexMatrixConstant)
+
+    if dependency is None:
+        return ()
+
+    dependencies = []
+    for coeff in dependency:
+        if isinstance(coeff, NumbaCoefficient):
+            dependencies.append(coeff.mfem_numba_coeff)
+        elif isinstance(coeff, (PyComplexConstantBase, PyComplexMatrixConstant)):
+            dependencies.append((coeff.get_real_coefficient(),
+                                 coeff.get_imag_coefficient()))
+        else:
+            dependencies.append(coeff)
+    return dependencies
+
+
 def func_to_numba_coeff_scalar(func, complex=False,
                                params=None, dependency=None):
     from petram.mfem_config import numba_debug
     numba_debug = False if myid != 0 else numba_debug
 
-    if dependency is None:
-        dependency = tuple()
-
-    dependency = [(x.mfem_numba_coeff if isinstance(x, NumbaCoefficient) else x)
-                  for x in dependency]
+    dependency = _numba_dependencies(dependency)
 
     jitter = mfem.jit.scalar(complex=complex, params=params,
                              debug=numba_debug, dependency=dependency)
@@ -1306,11 +1321,7 @@ def func_to_numba_coeff_vector(func, shape=(0,), complex=False,
     from petram.mfem_config import numba_debug
     numba_debug = False if myid != 0 else numba_debug
 
-    if dependency is None:
-        dependency = tuple()
-
-    dependency = [(x.mfem_numba_coeff if isinstance(x, NumbaCoefficient) else x)
-                  for x in dependency]
+    dependency = _numba_dependencies(dependency)
 
     jitter = mfem.jit.vector(shape=shape, complex=complex, params=params,
                              debug=numba_debug, dependency=dependency)
@@ -1325,11 +1336,7 @@ def func_to_numba_coeff_matrix(func, shape=(0, 0), complex=False,
     from petram.mfem_config import numba_debug
     numba_debug = False if myid != 0 else numba_debug
 
-    if dependency is None:
-        dependency = tuple()
-
-    dependency = [(x.mfem_numba_coeff if isinstance(x, NumbaCoefficient) else x)
-                  for x in dependency]
+    dependency = _numba_dependencies(dependency)
 
     jitter = mfem.jit.matrix(shape=shape, complex=complex, params=params,
                              debug=numba_debug, dependency=dependency)
