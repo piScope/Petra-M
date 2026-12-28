@@ -1,0 +1,185 @@
+{
+  "format_version": 1,
+  "saved_data_version": 1,
+  "model": {
+    "name": "Root",
+    "class": "petram.mfem_model.MFEM_ModelRoot",
+    "children": [
+      {
+        "name": "General",
+        "class": "petram.mfem_model.MFEM_GeneralRoot",
+        "attributes": {
+          "ns_name": "'global'"
+        }
+      },
+      {
+        "name": "Geometry",
+        "class": "petram.mfem_model.MFEM_GeomRoot"
+      },
+      {
+        "name": "Mesh",
+        "class": "petram.mfem_model.MFEM_MeshRoot",
+        "children": [
+          {
+            "name": "MFEMMesh1",
+            "class": "petram.mesh.mesh_model.MFEMMesh",
+            "children": [
+              {
+                "name": "Mesh1D",
+                "class": "petram.mesh.mesh_model.Mesh1D",
+                "attributes": {
+                  "enabled": "False"
+                }
+              },
+              {
+                "name": "Mesh2D",
+                "class": "petram.mesh.mesh_model.Mesh2D",
+                "attributes": {
+                  "xnsegs_txt": "'20'"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Phys",
+        "class": "petram.mfem_model.MFEM_PhysRoot",
+        "children": [
+          {
+            "name": "WF1",
+            "class": "petram.phys.wf.wf_model.WF",
+            "attributes": {
+              "order_txt": "'2'"
+            },
+            "children": [
+              {
+                "name": "Domain",
+                "class": "petram.phys.wf.wf_model.WF_DefDomain",
+                "attributes": {
+                  "sel_readonly": "True"
+                },
+                "children": [
+                  {
+                    "name": "WeakContribution1",
+                    "class": "petram.phys.wf.wf_constraints.WF_WeakDomainBilinConstraint",
+                    "attributes": {
+                      "coeff_lambda_txt": "'=1/8.+u*u'",
+                      "integrator": "'DiffusionIntegrator'",
+                      "isTimeDependent": "True",
+                      "paired_var": "('WF1', 0)",
+                      "sel_index_txt": "'all'"
+                    }
+                  },
+                  {
+                    "name": "WeakContribution2",
+                    "class": "petram.phys.wf.wf_constraints.WF_WeakDomainBilinConstraint",
+                    "attributes": {
+                      "coeff_lambda_txt": "'=-g_u'",
+                      "coeff_type": "'Vector'",
+                      "integrator": "'MixedScalarWeakDivergenceIntegrator'",
+                      "isJacobian": "True",
+                      "isTimeDependent": "True",
+                      "paired_var": "('WF1', 0)",
+                      "sel_index_txt": "'all'"
+                    }
+                  },
+                  {
+                    "name": "WeakLinearContribution1",
+                    "class": "petram.phys.wf.wf_constraints.WF_WeakDomainLinConstraint",
+                    "attributes": {
+                      "coeff_lambda_txt": "'1'",
+                      "integrator": "'DomainLFIntegrator'",
+                      "sel_index_txt": "'all'"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "Boundary",
+                "class": "petram.phys.wf.wf_model.WF_DefBdry",
+                "children": [
+                  {
+                    "name": "Essential1",
+                    "class": "petram.phys.wf.wf_essential.WF_Essential",
+                    "attributes": {
+                      "sel_index_txt": "'all'"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "Point",
+                "class": "petram.phys.wf.wf_model.WF_DefPoint"
+              },
+              {
+                "name": "Pair",
+                "class": "petram.phys.wf.wf_model.WF_DefPair"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "InitialValue",
+        "class": "petram.mfem_model.MFEM_InitRoot",
+        "children": [
+          {
+            "name": "InitSetting1",
+            "class": "petram.init_model.InitSetting",
+            "attributes": {
+              "init_mode": "1",
+              "init_value_txt": "'1'",
+              "phys_model": "'WF1'"
+            }
+          }
+        ]
+      },
+      {
+        "name": "PostProcess",
+        "class": "petram.mfem_model.MFEM_PostProcessRoot"
+      },
+      {
+        "name": "Solver",
+        "class": "petram.mfem_model.MFEM_SolverRoot",
+        "children": [
+          {
+            "name": "SolveStep1",
+            "class": "petram.solver.solver_model.SolveStep",
+            "attributes": {
+              "init_setting": "'InitSetting1'"
+            },
+            "children": [
+              {
+                "name": "Stationary1",
+                "class": "petram.solver.std_solver_model.StdSolver",
+                "attributes": {
+                  "enabled": "False",
+                  "init_only": "True",
+                  "phys_model": "'WF1'"
+                }
+              },
+              {
+                "name": "NLStationary1",
+                "class": "petram.solver.nl_solver_model.NLSolver",
+                "attributes": {
+                  "nl_damping": "0.1",
+                  "nl_maxiter": "100",
+                  "nl_reltol": "1e-06",
+                  "phys_model": "'WF1'"
+                },
+                "children": [
+                  {
+                    "name": "SuperLU1",
+                    "class": "petram.solver.superlu_model.SuperLU"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "relocatable": true
+}
