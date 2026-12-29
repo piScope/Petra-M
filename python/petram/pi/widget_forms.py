@@ -1,6 +1,7 @@
 import os
 import wx
-from PIL import Image
+import wx.adv
+from PIL import Image, ImageOps
 
 import logging
 logging.getLogger('PIL').setLevel(logging.WARNING)
@@ -9,7 +10,30 @@ img_path = os.path.join(os.path.dirname(__file__), '..', 'data', 'icon')
 bmp_data = {}
 
 
+def _get_form_bitmap(name, dark):
+    light_key = (name, False)
+    if light_key not in bmp_data:
+        path = os.path.join(img_path, 'form_' + name + '.png')
+        with Image.open(path) as source:
+            width, height = source.size
+            preview = source.resize((int(width * 33 / height), 33),
+                                    resample=Image.LANCZOS).convert("RGB")
+        image = wx.Image(*preview.size)
+        image.SetData(preview.tobytes())
+        bmp_data[light_key] = image.ConvertToBitmap()
+    key = (name, dark)
+    if key not in bmp_data:
+        image = bmp_data[light_key].ConvertToImage()
+        pixels = Image.frombytes("RGB", (image.GetWidth(), image.GetHeight()),
+                                 image.GetData())
+        image.SetData(ImageOps.invert(pixels).tobytes())
+        bmp_data[key] = image.ConvertToBitmap()
+    return bmp_data[key]
+
+
 class WidgetForms(wx.Panel):
+    CScheme = "custom"
+
     def __init__(self, parent, id, *args, **kwargs):
         wx.Panel.__init__(self, parent, id)
 
@@ -35,6 +59,16 @@ class WidgetForms(wx.Panel):
         self.Bind(wx.EVT_COMBOBOX_DROPDOWN, self.onDropDown, self.bcb)
 
         sizer2.Add(self.bcb, 1, wx.EXPAND | wx.ALL, 1)
+
+    def custom_recolor(self):
+        """
+        Update formula previews in place for the current appearance.
+        """
+        dark = wx.SystemSettings.GetAppearance().IsDark()
+        for index in range(self.bcb.GetCount()):
+            name = self.bcb.GetClientData(index)
+            self.bcb.SetItemBitmap(index, _get_form_bitmap(name, dark))
+        self.bcb.Refresh()
 
     def onHit(self, evt):
         sel = self.bcb.GetValue()
@@ -71,30 +105,10 @@ class WidgetForms(wx.Panel):
 
         self.bcb.Clear()
 
-        for x in choices:
-            if x == "no integrator available":
-                x = "none"
-
-            if not x in bmp_data:
-                name = os.path.join(img_path, 'form_' + x + '.png')
-                img = Image.open(name)
-                size = img.size
-                fac = 33/size[1]
-                img1 = img.resize((int(size[0]*fac), int(size[1]*fac)),
-                                  resample=Image.LANCZOS,)
-
-                image = wx.Image(*img1.size)
-                image.SetData(img1.convert("RGB").tobytes())
-
-                bmp = wx.Bitmap(image)
-                bmp_data[x] = bmp
-            else:
-                bmp = bmp_data[x]
-
-            if x == "none":
-                self.bcb.Append("no integrator available", bmp, "none")
-            else:
-                self.bcb.Append(x, bmp, x)
+        dark = wx.SystemSettings.GetAppearance().IsDark()
+        for choice in choices:
+            name = "none" if choice == "no integrator available" else choice
+            self.bcb.Append(choice, _get_form_bitmap(name, dark), name)
 
         self._current_choices = choices
 
