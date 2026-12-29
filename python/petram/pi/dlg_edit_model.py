@@ -28,6 +28,8 @@ petram_model_scratch = os.path.join(rcdir, 'petram_model_scratch')
 
 
 class ModelTree(treemixin.VirtualTree, wx.TreeCtrl):
+    CScheme = 'custom'
+
     def __init__(self, *args, **kwargs):
         self.topwindow = kwargs.pop('topwindow')
         super(ModelTree, self).__init__(*args, **kwargs)
@@ -50,9 +52,8 @@ class ModelTree(treemixin.VirtualTree, wx.TreeCtrl):
     def OnGetItemTextColour(self, indices):
         item = self.topwindow.model.GetItem(indices)
         if item.is_enabled():
-            return wx.BLACK
-        else:
-            return wx.Colour(128, 128, 128)
+            return self.GetForegroundColour()
+        return wx.SystemSettings.GetColour(wx.SYS_COLOUR_GRAYTEXT)
 
     def OnGetItemFont(self, indices):
         item = self.topwindow.model.GetItem(indices)
@@ -74,6 +75,15 @@ class ModelTree(treemixin.VirtualTree, wx.TreeCtrl):
 
     def isMultipleSelection(self):
         return len(self.GetSelections()) > 1
+
+    def custom_recolor(self):
+        """
+        Apply the pane background and refresh the virtual tree's labels.
+        """
+        self.SetBackgroundColour(self.GetParent().GetBackgroundColour())
+        self.SetForegroundColour(wx.SystemSettings.GetColour(wx.SYS_COLOUR_WINDOWTEXT))
+        self.RefreshItems()
+        self.Refresh()
 
 # class DlgEditModel(MiniFrameWithWindowList):
 
@@ -111,12 +121,10 @@ class DlgEditModel(SimpleFramePlus):
         p0.SetSizer(wx.BoxSizer(wx.HORIZONTAL))
         p0sizer = wx.BoxSizer(wx.VERTICAL)
         p0.GetSizer().Add(p0sizer, 1, wx.EXPAND)
+        p0.CScheme = "form"
 
         self.tree = ModelTree(p0, topwindow=self,
                               style=wx.TR_DEFAULT_STYLE | wx.TR_MULTIPLE)
-
-        from ifigure.utils.wx3to4 import wxNamedColour
-        p0.SetBackgroundColour(wxNamedColour('White'))
 
         p0sizer.Add(self.tree, 1, wx.EXPAND | wx.ALL, 1)
         # self.tree.SetSizeHints(150, -1, maxW=150)
@@ -129,10 +137,11 @@ class DlgEditModel(SimpleFramePlus):
         self.p2 = wx.Panel(self.nb)
         self.p3 = wx.Panel(self.nb)
         self.p4 = wx.Panel(self.nb)
-        self.p1.SetBackgroundColour(wx.Colour(235, 235, 235, 255))
-        self.p2.SetBackgroundColour(wx.Colour(235, 235, 235, 255))
-        self.p3.SetBackgroundColour(wx.Colour(235, 235, 235, 255))
-        self.p4.SetBackgroundColour(wx.Colour(235, 235, 235, 255))
+
+
+        for x in (self.p1, self.p2, self.p3, self.p4):
+            x.CScheme = 'form'
+
         self.nb.AddPage(self.p1, "Config.")
 #        self.nb.AddPage(self.p2, "Selection")
         self.p1.SetSizer(wx.BoxSizer(wx.HORIZONTAL))
@@ -164,7 +173,6 @@ class DlgEditModel(SimpleFramePlus):
         # s2.Add(self.nb, 1, wx.EXPAND|wx.ALL, 1)
 
         self.Layout()
-        wx.CallAfter(self.tree.RefreshItems)
         self.panels = {}
         self.Bind(wx.EVT_CLOSE, self.OnClose)
         self.Bind(EDITLIST_CHANGED, self.OnEL_Changed)
@@ -184,6 +192,7 @@ class DlgEditModel(SimpleFramePlus):
         self._nb_current_sel = 0
         self._nb_current_selt = ''
 
+        wx.CallAfter(self.recolor)
         wx.CallAfter(self.CentreOnParent)
         # hbox = wx.BoxSizer(wx.HORIZONTAL)
         # self.GetSizer().Add(hbox, 0, wx.EXPAND|wx.ALL,5)
@@ -191,6 +200,10 @@ class DlgEditModel(SimpleFramePlus):
         # button.Bind(wx.EVT_BUTTON, self.CallClose)
         # hbox.AddStretchSpacer()
         # hbox.Add(button, 0, wx.ALL,1)
+
+    def recolor(self):
+        import ifigure.utils.widget_cscheme as csc
+        csc.set_scheme_tree(self)
 
     def CallClose(self, evt):
         self.Close()
