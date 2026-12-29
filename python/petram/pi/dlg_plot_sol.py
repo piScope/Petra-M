@@ -23,6 +23,7 @@ from ifigure.utils.edit_list import EditListPanel
 from ifigure.utils.edit_list import EDITLIST_CHANGED
 from ifigure.utils.edit_list import EDITLIST_CHANGING
 from ifigure.utils.edit_list import EDITLIST_SETFOCUS
+from ifigure.utils.widget_cscheme import set_scheme_tree
 from ifigure.widgets.miniframe_with_windowlist import DialogWithWindowList, MiniFrameWithWindowList, WithWindowList_MixIn
 
 import petram
@@ -30,9 +31,6 @@ from petram.pi.simple_frame_plus import SimpleFramePlus
 
 import petram.debug as debug
 dprint1, dprint2, dprint3 = debug.init_dprints('Dlg_plot_sol')
-
-pane_colour1 = wx.Colour(245, 245, 245, 255)
-pane_colour2 = wx.Colour(235, 235, 235, 255)
 
 allow_single_mode = False
 
@@ -258,7 +256,7 @@ class DlgPlotSol(SimpleFramePlus):
         self.elps = {}
         for ipage, t in enumerate(tabs):
             p = wx.Panel(self.nb)
-            p.SetBackgroundColour(pane_colour1)
+            p.CScheme = "form"
             self.nb.AddPage(p, t)
             if use_auinb:
                 self.nb.SetPageToolTip(ipage, tips[ipage])
@@ -400,7 +398,7 @@ class DlgPlotSol(SimpleFramePlus):
 
             ll = [['Expression', '', 500, {"validator":validate_compile}],
                   ["-> more...", None, None,
-                      {"tlb_resize_samewidth": True, "colour": pane_colour2}, ],
+                      {"tlb_resize_samewidth": True}, ],
                   ['Expression(x)', '', 500, {"validator":validate_compile}],
                   ["<-"],
                   ['Edges', 'all', 4, {'style': wx.CB_DROPDOWN,
@@ -457,7 +455,7 @@ class DlgPlotSol(SimpleFramePlus):
                   "choices": [str(x + 1) for x in range(10)]}
             ll = [['Expression', '', 500, {"validator":validate_compile}],
                   ["-> more...", None, None,
-                      {"tlb_resize_samewidth": True, "colour": pane_colour2}, ],
+                      {"tlb_resize_samewidth": True}, ],
                   ['Offset X', '0', 500, {"validator":validate_compile}],
                   ['Offset Y', '0', 500, {"validator":validate_compile}],
                   ['Offset Z', '0', 500, {"validator":validate_compile}],
@@ -830,6 +828,7 @@ class DlgPlotSol(SimpleFramePlus):
             hbox.AddStretchSpacer()
             hbox.Add(button, 0, wx.ALL, 1)
 
+        set_scheme_tree(self, "form")
         self.nb.SetSelection(self.nb.GetPageCount() - 1)
         self.Show()
         self.Layout()

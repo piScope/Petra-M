@@ -17,6 +17,8 @@ petram/trash
 Makefile
 
 .vscode
+.context
+.github/copilot-instructions.md
 
 error_log.0
 doc/manual.synctex.gz
