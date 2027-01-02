@@ -1,16 +1,30 @@
+"""Build mesh connectivity and convert incidence tables."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import petram.debug
-import os
 import numpy as np
 from scipy.sparse import coo_matrix
 from collections import OrderedDict, defaultdict
 from petram.helper.global_named_list import GlobalNamedList
+
+if TYPE_CHECKING:
+    from mfem.par import Mesh as ParallelMesh, ParMesh
+    from mfem.ser import Mesh as SerialMesh
+
+    Mesh = SerialMesh | ParallelMesh | ParMesh
+
+EntityMap = dict[int, list[int]]
+SharedEntities = dict[tuple[int, int], tuple[np.ndarray, np.ndarray, np.ndarray]]
 
 debug = False
 
 dprint1, dprint2, dprint3 = petram.debug.init_dprints('mesh utils')
 
 
-def distribute_shared_entity(pmesh):
+def distribute_shared_entity(pmesh: ParMesh) -> tuple[SharedEntities, SharedEntities]:
     '''
     distribute entitiy numbering in master (owner) process
     '''
@@ -34,25 +48,29 @@ def distribute_shared_entity(pmesh):
 
     from mfem.par import intp
 
-    def GroupEdge(j, iv):
+    def GroupEdge(j: int, iv: int) -> int:
+    
         edge = intp()
         o = intp()
         pmesh.GroupEdge(j, iv, edge, o)
         return edge.value()
 
-    def GroupFace(j, iv):
+    def GroupFace(j: int, iv: int) -> int:
+    
         face = intp()
         o = intp()
         pmesh.GroupFace(j, iv, face, o)
         return face.value()
 
-    def GroupTriangle(j, iv):
+    def GroupTriangle(j: int, iv: int) -> int:
+    
         face = intp()
         o = intp()
         pmesh.GroupTriangle(j, iv, face, o)
         return face.value()
 
-    def GroupQuadrilateral(j, iv):
+    def GroupQuadrilateral(j: int, iv: int) -> int:
+    
         face = intp()
         o = intp()
         pmesh.GroupQuadrilateral(j, iv, face, o)
@@ -112,14 +130,14 @@ def distribute_shared_entity(pmesh):
     return local_data, master_data
 
 
-def bdr_loop(mesh):
+def bdr_loop(mesh: Mesh) -> EntityMap:
     """
     Map domain attributes to their incident boundary attributes.
 
-    (example) 
+    (example)
     boundary 10       boundary 99       boundary 20
          |  domain 1       |  domain 2       |
-     
+
     returns {1: [10, 99], 2: [99, 20],}
     """
     use_parallel = hasattr(mesh, "GroupNVertices")
@@ -164,7 +182,9 @@ def bdr_loop(mesh):
     return {k: sorted(bdrs) for k, bdrs in loop.items()}
 
 
-def find_edge_corner(mesh):
+def find_edge_corner(
+    mesh: Mesh,
+) -> tuple[EntityMap, EntityMap, EntityMap, dict[int, int]]:
     '''
     For 3D geometry
       find line (boundary between two bdr_attribute) and
@@ -180,7 +200,6 @@ def find_edge_corner(mesh):
 
         from mfem.common.mpi_debug import nicePrint, niceCall
         from petram.helper.mpi_recipes import allgather, allgather_vector, gather_vector
-        from petram.mesh.mesh_utils import distribute_shared_entity
         if not hasattr(mesh, "shared_info"):
             mesh.shared_info = distribute_shared_entity(mesh)
     else:
@@ -528,7 +547,7 @@ def find_edge_corner(mesh):
         if attr_set in bb_edges:
             data = np.array(bb_edges[attr_set], dtype=int)
             for key in ld:
-                if key[0] == myid: continue                                
+                if key[0] == myid: continue
                 iii = np.isin(data+myoffset, ld[key][1], invert = True)
                 data = data[iii]
             line2edge_true[k+1] = data
@@ -551,7 +570,9 @@ def find_edge_corner(mesh):
     return surf2line, line2vert, line2edge, vert2vert
 
 
-def find_corner(mesh):
+def find_corner(
+    mesh: Mesh,
+) -> tuple[EntityMap, GlobalNamedList | EntityMap, dict[int, int]]:
     '''
     For 2D geometry
       find line (boundary between two bdr_attribute) and
@@ -567,7 +588,6 @@ def find_corner(mesh):
 
         from mfem.common.mpi_debug import nicePrint, niceCall
         from petram.helper.mpi_recipes import allgather, allgather_vector, gather_vector
-        from petram.mesh.mesh_utils import distribute_shared_entity
         if not hasattr(mesh, "shared_info"):
             mesh.shared_info = distribute_shared_entity(mesh)
     else:
@@ -741,7 +761,7 @@ def find_corner(mesh):
     return line2vert, line2edge, vert2vert
 
 
-def get_extended_connectivity(mesh):
+def get_extended_connectivity(mesh: Mesh) -> None:
 
     ndim = mesh.Dimension()
     if ndim == 3:
@@ -794,8 +814,9 @@ def get_extended_connectivity(mesh):
         me[item] = val
 
 
-def get_reverse_connectivity(mesh):
-    def reverse_dict(d):
+def get_reverse_connectivity(mesh: Mesh) -> None:
+
+    def reverse_dict(d: EntityMap) -> EntityMap:
         dd = defaultdict(list)
         for k in d:
             for v in d[k]:
@@ -811,7 +832,8 @@ def get_reverse_connectivity(mesh):
         me['vert2line'] = reverse_dict(me['line2vert'])
 
 
-def vol2line(v2s, s2l):
+def vol2line(v2s: EntityMap, s2l: EntityMap) -> EntityMap:
+
     v2l = {}
     for v in v2s:
         l = np.unique(np.hstack([s2l[s] for s in v2s[v]]))
@@ -820,7 +842,8 @@ def vol2line(v2s, s2l):
     return v2l
 
 
-def line2vol(v2l):
+def line2vol(v2l: EntityMap) -> EntityMap:
+
     l2v = defaultdict(list)
     for v in v2l:
         for l in v2l[v]:
@@ -828,110 +851,10 @@ def line2vol(v2l):
     return dict(l2v)
 
 
-def line2surf(s2l):
+def line2surf(s2l: EntityMap) -> EntityMap:
+
     l2s = defaultdict(list)
     for s in s2l:
         for l in s2l[s]:
             l2s[l].append(s)
     return dict(l2s)
-
-
-def populate_plotdata(mesh, table, cells, cell_data):
-    from petram.mesh.mesh_utils import get_extended_connectivity
-    if not hasattr(mesh, 'extended_connectivity'):
-        get_extended_connectivity(mesh)
-
-    ndim = mesh.Dimension()
-    ec = mesh.extended_connectivity
-
-    cell_data['line'] = {}
-    cell_data['vertex'] = {}
-    l2e = ec['line2edge']
-    v2v = ec['vert2vert']
-
-    kedge = []
-
-    if mesh.Dimension() >= 2:
-        method = mesh.GetEdgeVertices
-    else:
-        method = mesh.GetElementVertices
-
-    if len(l2e) > 0:
-        # kedge = np.array(sum([[key]*len(l2e[key]) for key in l2e], [])).astype(int)
-        kedge = np.hstack([[key]*len(l2e[key])
-                          for key in l2e]).astype(int, copy=False)
-        iverts = np.vstack([method(ie)
-                            for key in l2e for ie in l2e[key]])
-    else:
-        iverts = np.atleast_1d([]).astype(int)
-    cells['line'] = table[iverts]
-    cell_data['line']['physical'] = np.array(kedge)
-
-    kvert = np.asarray([key for key in v2v], dtype=int)
-    iverts = np.asarray([v2v[key] for key in v2v], dtype=int)
-
-    cells['vertex'] = table[iverts]
-    cell_data['vertex']['physical'] = kvert
-    if ndim == 3:
-        l_s_loop = [ec['surf2line'], ec['vol2surf']]
-    elif ndim == 2:
-        l_s_loop = [ec['surf2line'], None]
-    else:
-        l_s_loop = [None, None]
-
-    iedge2bb = None  # is it used?
-    return l_s_loop
-
-#
-#  FaceOf, EdgeOf, PointOf
-#
-#  Note: don't convert kwargs to mesh=None, since it provides are
-#        safe-separation between args and kwargs.
-#
-
-
-def FaceOf(*args, **kwargs):
-    mesh = kwargs.pop('mesh', None)
-    vols = list(np.atleast_1d(args).flatten())
-    ec = mesh.extended_connectivity['vol2surf']
-    if ec is None:
-        return []
-    return list(set(sum([list(ec[k]) for k in vols], [])))
-
-
-def EdgeOf(*args, **kwargs):
-    mesh = kwargs.pop('mesh', None)
-    faces = list(np.atleast_1d(args).flatten())
-    ec = mesh.extended_connectivity['surf2line']
-    if ec is None:
-        return []
-    return list(set(sum([list(ec[k]) for k in faces], [])))
-
-
-def PointOf(*args, **kwargs):
-    mesh = kwargs.pop('mesh', None)
-    edges = list(np.atleast_1d(args).flatten())
-    ec = mesh.extended_connectivity['line2vert']
-    if ec is None:
-        return []
-    return list(set(sum([list(ec[k]) for k in edges], [])))
-
-
-def NeighborFaceOf(*args, **kwargs):
-    # return Neighboring Face
-    mesh = kwargs.pop('mesh', None)
-    faces = list(np.atleast_1d(args).flatten())
-    s2l = mesh.extended_connectivity['surf2line']
-    e1 = EdgeOf(faces, mesh=mesh)
-    neighbor = [k for k in s2l if len(
-        np.intersect1d(EdgeOf(k, mesh=mesh), e1)) != 0]
-    neighbor = [k for k in neighbor if not k in faces]
-    return neighbor
-
-
-def CommonEdgeOf(faces1, faces2, **kwargs):
-    # common edge of face group 1 and 2
-    mesh = kwargs.pop('mesh', None)
-    f1 = EdgeOf(faces1, mesh=mesh)
-    f2 = EdgeOf(faces2, mesh=mesh)
-    return list(np.intersect1d(f1, f2))
