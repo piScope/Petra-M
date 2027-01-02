@@ -26,6 +26,12 @@ from petram.mesh.mesh_utils.finders import (
     NeighborFaceOf,
     CommonEdgeOf,
 )
+from petram.mesh.mesh_utils.vertex_analysis import (
+    connect_edge_components,
+    check_planarity,
+    find_circle_center_radius,
+    find_rectangle_corners,
+)
 from petram.mesh.mesh_utils.vis_dataset import populate_plotdata
 
 __all__ = [
@@ -51,5 +57,9 @@ __all__ = [
     "PointOf",
     "NeighborFaceOf",
     "CommonEdgeOf",
+    "connect_edge_components",
+    "check_planarity",
+    "find_circle_center_radius",
+    "find_rectangle_corners",
     "populate_plotdata",
 ]
