@@ -125,36 +125,6 @@ def plot_domainmesh(meshname = '', mesh = None, idx = 'all',
     viewer.update(True)        
     if return_data: return data
 
-def find_domain_bdr(mesh, dom_check_list):
-    ndom = mesh.attributes.Max()
-    ne   = mesh.GetNE()
-    kbdr = mesh.bdr_attributes.ToList()
-
-    domainbdr = []
-    for i in range(ndom):
-        domainbdr.append([])
-
-    '''
-    This old method scan all elements...
-    for i in range(ndom): domainbdr[i] = list()
-    for i in range(ne):
-        iattr =  mesh.GetElement(i).GetAttribute()
-        x = mesh.GetElementVertices(i)
-        idx = np.where([all(y in x for y in t) for t in dom_check_list])[0]
-        domainbdr[iattr-1].extend([kbdr[j] for j in idx])
-    '''
-    for ibdr in dom_check_list:
-        idx = mesh.GetBdrElementEdgeIndex(ibdr)
-        elem1, elem2 = mesh.GetFaceElements(idx)
-        if elem1 != -1:
-            i = mesh.GetAttribute(elem1)-1
-            domainbdr[i].append(mesh.GetBdrAttribute(ibdr))
-        if elem2 != -1:
-            i = mesh.GetAttribute(elem2)-1
-            domainbdr[i].append(mesh.GetBdrAttribute(ibdr))
-            
-    return domainbdr
-            
 def plot_bdr(meshname = '', mesh = None, idx = 'all', viewer = None,
              name = '', return_data = False,  **kwargs):
     if mesh is None:  mesh = globals()[meshname]

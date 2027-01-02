@@ -4,11 +4,6 @@
    extract refined  mesh data from 2D (=ndim)  mesh
 '''
 import numpy as np
-from collections import defaultdict
-
-from petram.mesh.find_edges import find_edges
-from petram.mesh.find_vertex import find_vertex
-from mfem.ser import GlobGeometryRefiner as GR
 
 
 def extract_refined_mesh_data1(mesh, refine=None):

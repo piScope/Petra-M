@@ -15,21 +15,12 @@
 
 '''
 import numpy as np
-from collections import defaultdict
-
-from petram.mesh.find_edges import find_edges
-from petram.mesh.find_vertex import find_vertex
 
 from petram.mfem_config import use_parallel
 
 if use_parallel:
-    from mfem.par import GlobGeometryRefiner
-    import mfem.par as mfem
     from mfem.par import ParMesh
 else:
-    from mfem.ser import GlobGeometryRefiner
-    import mfem.ser as mfem
-
     # dummy class
     class ParMesh(object):
         pass

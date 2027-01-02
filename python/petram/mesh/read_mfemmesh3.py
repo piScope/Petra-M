@@ -6,9 +6,6 @@
 import numpy as np
 from collections import defaultdict
 
-from petram.mesh.find_edges import find_edges
-from petram.mesh.find_vertex import find_vertex
-from mfem.ser import GlobGeometryRefiner as GR
 
 def extract_refined_mesh_data3(mesh, refine = None):
     
@@ -136,97 +133,3 @@ def extract_refined_mesh_data3(mesh, refine = None):
     #print "X", X.shape
     #for k in cells['vertex']:print X[k]
     return X, cells, cell_data, l_s_loop, iedge2bb
-
-
-    '''
-    ## fill line/surface loop info
-    loop= {}
-    for k in kdom:
-        loop[k] = []
-        
-    for ibdr in range(mesh.GetNBE()):
-        idx = mesh.GetBdrElementEdgeIndex(ibdr)
-        elem1, elem2 = mesh.GetFaceElements(idx)
-        if elem1 != -1:
-            i = mesh.GetAttribute(elem1)
-            loop[i].append(attrs[ibdr])
-        if elem2 != -1:
-            i = mesh.GetAttribute(elem2)
-            loop[i].append(attrs[ibdr])
-    for k in kdom:
-        loop[k] = np.unique(loop[k])
-        
-    l_s_loop = [None, loop]
-        
-    ## fill line
-
-    edges, bb_edges = find_edges(mesh) ## bb_edges : face pair -> mfem edge id
-    bb_keys = bb_edges.keys()
-    kedge = []
-    cell_line = []
-    iedge2bb = {} ##iedge2bb  edge id (petra) to the face pair tuple
-    ll = defaultdict(list);  ## face id (mfem) -> edge id (petra) (line loop)
-
-    for k, key in enumerate(bb_keys):
-        iedge2bb[k+1] = key
-        for kk in key:
-           ll[kk].append(k+1)
-
-    ll.default_factory = None
-    l_s_loop[0] = ll
-    
-    line2edge = {}
-    vert2vert = {}
-    if len(bb_keys) == 0:
-        mesh.extended_connectivity = {'line2vert':None,
-                                      'surf2line':l_s_loop[0],
-                                      'vol2surf': l_s_loop[1],
-                                      'line2edge':line2edge,
-                                      'vert2vert':vert2vert}
-        
-        ## iedge2bb : mapping from edge_id to boundary numbrer set
-        ## X, cells, cell_data : the same data strucutre as pygmsh
-        return X, cells, cell_data, l_s_loop, iedge2bb
-
-    # all mfem edge index
-    idx2 = [ie for key in bb_keys for ie in bb_edges[key]]
-    line2edge = {idx+1: bb_edges[key] for idx, key in enumerate(bb_edges)}
-    
-    attr22 = np.hstack([[k+1]*len(bb_edges[key]) for k, key in enumerate(bb_keys)])
-
-    attr2 = {i:attr22[k]  for k, i in enumerate(idx2)}
-    iv2 = [mesh.GetEdgeVertices(ie) for key in bb_keys for ie in bb_edges[key]]
-    
-    base = 1
-    gt = mesh.GetEdgeTransformation
-    attr2, ptx2, ivx2, ivxe2, attrx2 = get_geom(idx2, 2, base, gt, attr2,
-                                                sdim, refine)
-
-    cells['line'] = table[np.vstack(iv2)]
-    cell_data['line'] = {}                
-    cell_data['line']['physical'] = attr2
-        
-    cells['line_x'] = ivx2
-    cell_data['line_x'] = {}                        
-    cell_data['line_x']['physical'] = attrx2
-    cell_data['X_refined_edge']=ptx2
-        
-    cell_data['vertex'] = {}    
-    corners, iverts = find_vertex(mesh, bb_edges)
-    if len(iverts) != 0:        
-        cells['vertex'] = table[iverts]
-        cell_data['vertex']['physical'] = np.arange(len(iverts))+1
-    
-    line2vert = {key: np.array(corners[iedge2bb[key]])+1 for key in iedge2bb}
-    vert2vert = {i+1: iverts[i] for i in range(len(iverts))}
-    
-    mesh.extended_connectivity = {'line2vert':line2vert,
-                                  'surf2line':l_s_loop[0],
-                                  'vol2surf': l_s_loop[1],
-                                  'line2edge':line2edge,
-                                  'vert2vert':vert2vert}
-
-    ## iedge2bb : mapping from edge_id to boundary numbrer set
-    ## X, cells, cell_data : the same data strucutre as pygmsh
-    return X, cells, cell_data, l_s_loop, iedge2bb
-    '''

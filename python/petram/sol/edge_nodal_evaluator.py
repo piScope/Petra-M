@@ -43,19 +43,6 @@ class EdgeNodalEvaluator(EvaluatorAgent):
 
 
         if mesh.Dimension() == 3:
-            '''
-            from petram.mesh.find_edges import find_edges
-            edges, bb_edges = find_edges(mesh)
-            bb_bdrs = bb_edges.keys()
-            iverts = []
-            for bb_bdr in bb_bdrs:
-                if eattrs != 'all':
-                    check = [sorted(tuple(eattr)) ==  sorted(bb_bdr) for eattr in eattrs]
-                    if not any(check): continue
-                iedges = bb_edges[bb_bdr]
-                iverts.extend([mesh.GetEdgeVertices(ie) for ie in iedges])
-            print iverts
-            '''
             from petram.mesh.mesh_utils import get_extended_connectivity
             if not hasattr(mesh, 'extended_connectivity'):
                get_extended_connectivity(mesh)
