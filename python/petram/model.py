@@ -38,13 +38,23 @@ def validate_sel(value, obj, w):
         return False
 
 
+_BOUNDARY_SELECTION_KEYWORDS = {
+    'remaining': 'remaining',
+    'all': 'all',
+    'internal_bdr': 'internal_bdr',
+    'interior_bdr': 'internal_bdr',
+    'exterior_bdr': 'exterior_bdr',
+    'external_bdr': 'exterior_bdr',
+}
+
+
 def validate_sel2(value, obj, w):
     if hasattr(obj, '_global_ns'):
         g = obj._global_ns
     else:
         g = {}
 
-    l = {"remaining": [], "all": [], "internal_bdr": []}
+    l = {name: [] for name in _BOUNDARY_SELECTION_KEYWORDS}
     try:
         value = eval(value, g, l)
         return True
@@ -52,18 +62,17 @@ def validate_sel2(value, obj, w):
         return False
 
 
-def convert_sel_txt(txt, g):
-    if txt.strip() == 'remaining':
-        return ['remaining']
-    elif txt.strip() == 'all':
-        return ['all']
-    elif txt.strip() == 'internal_bdr':
-        return ['internal_bdr']
-    elif txt.strip() == '':
-        arr = []
-    else:
-        arr = [int(x) for x in np.atleast_1d(eval(txt, g))]
-    return arr
+def convert_sel_txt(txt: str, g: dict) -> list[int] | list[str]:
+    """
+    Keep the first occurrence of each numeric ID in selection order.
+    Return the canonical spelling of a selection keyword in a single-entry list.
+    """
+    keyword = txt.strip()
+    if keyword in _BOUNDARY_SELECTION_KEYWORDS:
+        return [_BOUNDARY_SELECTION_KEYWORDS[keyword]]
+    if not keyword:
+        return []
+    return list(dict.fromkeys(int(x) for x in np.atleast_1d(eval(txt, g))))
 
 
 class Restorable(object):
@@ -310,11 +319,14 @@ class Model(RestorableOrderedDict):
         elif len(self.sel_index) == 1 and self.sel_index[0] == 'all':
             self._sel_index = list(choice)
             return -1
-        elif len(self.sel_index) == 1 and self.sel_index[0] == 'internal_bdr':
-            if internal_bdr is not None:
-                self._sel_index = internal_bdr
-            else:
-                assert False, "Internal bdr is not defined"
+        elif self.sel_index == ['internal_bdr']:
+            assert internal_bdr is not None, "Internal bdr is not defined"
+            self._sel_index = internal_bdr
+        elif self.sel_index == ['exterior_bdr']:
+            assert choice is not None and internal_bdr is not None, "Exterior bdr is not defined"
+            internal = set(internal_bdr)
+            self._sel_index = [attr for attr in choice if attr not in internal]
+            return self._sel_index
         elif len(self.sel_index) == 0:
             self._sel_index = []
         elif self.sel_index[0] == '':
@@ -1389,11 +1401,11 @@ class Pair(Model):
     def is_wildcard_in_sel(self):
         ans = [False, False]
         try:
-            idx = [int(x) for x in self.sel_index]
+            idx = [int(x) for x in self.src_index]
         except:
             ans[0] = True
         try:
-            idx2 = [int(x) for x in self.src_index]
+            idx2 = [int(x) for x in self.sel_index]
         except:
             ans[1] = True
         return ans

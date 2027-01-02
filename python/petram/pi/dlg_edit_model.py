@@ -3,6 +3,7 @@ from petram.pi.simple_frame_plus import SimpleFramePlus
 import os
 import wx
 from collections import OrderedDict
+from collections.abc import Iterable
 import traceback
 from ifigure.utils.cbook import BuildPopUpMenu
 from ifigure.utils.edit_list import ScrolledEditListPanel
@@ -1283,7 +1284,8 @@ class DlgEditModel(SimpleFramePlus):
                 self.nb.GetSelection() != 1):
             return false_value
 
-        is_wc = mm.is_wildcard_in_sel()
+        if mm.sel_readonly:
+            return false_value
 
         idx = []
         labels = []
@@ -1297,66 +1299,48 @@ class DlgEditModel(SimpleFramePlus):
                 labels.append('')
                 idx.append([])
 
-        tnames = ['domain', 'bdry', 'edge', 'point']
+        if isinstance(mm, Point):
+            return True, 'point', idx, labels
+
         if isinstance(mm, Domain):
-            tt = 0
-        elif isinstance(mm, Bdry):
-            tt = 1
+            dimension = mm.dim
+        elif isinstance(mm, (Bdry, Pair)):
+            dimension = mm.dim - 1
         elif isinstance(mm, Edge):
-            tt = 2
-        elif isinstance(mm, Pair):
-            tt = 1
+            dimension = mm.dim - 2
         else:
             return false_value
-        if mm.dim == 2:
-            tt += 1
-        if mm.dim == 1:
-            tt += 2
+        kinds = ('point', 'edge', 'bdry', 'domain')
+        if dimension < 0:
+            return false_value
+        return True, kinds[dimension], idx, labels
 
-        return True, tnames[tt], idx, labels
-
-    def add_remove_AreaSelection(self,  idx, rm=False, flag=0):
+    def add_remove_AreaSelection(
+        self, idx: Iterable[int], rm: bool = False, flag: int = 0
+    ) -> None:
         indices = self.tree.GetIndexOfItem(self.tree.GetSelection())
         mm = self.model.GetItem(indices)
-        try:
-            phys = mm.get_root_phys()
-        except:
-            return
+        phys = mm.get_root_phys()
 
-        sidx = [' ' + str(x) for x in idx]
-        if flag == 0:
-            tgt = [int(x) for x in mm.sel_index]
-        elif flag == 1:
-            tgt = [int(x) for x in mm.src_index]
-        else:
-            pass
-
+        # Use panel order for both single selections and source/destination pairs.
+        target = mm.panel2_all_sel_index()[flag]
         if rm:
-            for x in idx:
-                if int(x) in tgt:
-                    tgt.remove(x)
+            removed = set(idx)
+            target = [value for value in target if value not in removed]
         else:
-            for x in idx:
-                if not int(x) in tgt:
-                    tgt.append(x)
+            for value in idx:
+                if value not in target:
+                    target.append(value)
 
-        sidx = [' ' + str(x) for x in tgt]
-        if len(tgt) > 0:
-            sidx[0] = str(tgt[0])
-        if flag == 0:
-            mm.sel_index = sidx
-        elif flag == 1:
-            mm.src_index = sidx
-        else:
-            pass
+        values = list(mm.get_panel2_value())
+        values[flag] = ', '.join(map(str, target))
+        mm.import_panel2_value(values)
         if phys is not None:
-            viewer = self.GetParent()
             try:
-                engine = viewer.engine.assign_sel_index(phys)
-            except:
+                self.GetParent().engine.assign_sel_index(phys)
+            except Exception:
                 traceback.print_exc()
         self.OnItemSelChanged(None)
-        # evt.Skip()
 
     def Hide(self):
         super(DlgEditModel, self).Hide()

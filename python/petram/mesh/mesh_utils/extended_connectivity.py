@@ -130,6 +130,21 @@ def distribute_shared_entity(pmesh: ParMesh) -> tuple[SharedEntities, SharedEnti
     return local_data, master_data
 
 
+def _face_domains(mesh: Mesh, face: int) -> tuple[int, ...]:
+    """
+    Return adjacent domain tags in MFEM face order after neighbor exchange.
+    Preserve both entries when two cells share a domain tag.
+    """
+    first, second = mesh.GetFaceElements(face)
+    if second >= 0:
+        return mesh.GetAttribute(first), mesh.GetAttribute(second)
+    # A remote element has a negative local ID but valid face information.
+    if hasattr(mesh, 'GetComm') and mesh.GetFaceInfos(face)[1] >= 0:
+        trans = mesh.GetSharedFaceTransformationsByLocalIndex(face)
+        return trans.Elem1.Attribute, trans.Elem2.Attribute
+    return (mesh.GetAttribute(first),)
+
+
 def bdr_loop(mesh: Mesh) -> EntityMap:
     """
     Map domain attributes to their incident boundary attributes.
@@ -147,33 +162,16 @@ def bdr_loop(mesh: Mesh) -> EntityMap:
     attrs = mesh.GetBdrAttributeArray()
 
     if use_parallel:
-        from petram.helper.mpi_recipes import allgather
-
         mesh.ExchangeFaceNbrData()
-        shared_faces = {mesh.GetSharedFace(i)
-                        for i in range(mesh.GetNSharedFaces())}
 
     loop = {k: set() for k in doms}
-
     for ibdr in range(mesh.GetNBE()):
-        idx = mesh.GetBdrElementEdgeIndex(ibdr)
-        if use_parallel and idx in shared_faces:
-            # The second element is remote; its index is not a local mesh ID.
-            tr = mesh.GetSharedFaceTransformationsByLocalIndex(idx)
-            for i in (tr.Elem1.Attribute, tr.Elem2.Attribute):
-                loop.setdefault(i, set()).add(attrs[ibdr])
-            continue
-
-        elem1, elem2 = mesh.GetFaceElements(idx)
-        if elem1 >= 0:
-            i = mesh.GetAttribute(elem1)
-            loop[i].add(attrs[ibdr])
-        if elem2 >= 0:
-            i = mesh.GetAttribute(elem2)
-            loop[i].add(attrs[ibdr])
+        face = mesh.GetBdrElementEdgeIndex(ibdr)
+        for domain in _face_domains(mesh, face):
+            loop.setdefault(domain, set()).add(attrs[ibdr])
 
     if use_parallel:
-        parts = allgather(loop)
+        parts = mesh.GetComm().allgather(loop)
         loop = {}
         for part in parts:
             for domain, bdrs in part.items():

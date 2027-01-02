@@ -1613,80 +1613,32 @@ class PhysModule(Phys):
         return txt
 
     def get_dom_bdr_pnt_choice(self, mesh):
+        from petram.mesh.mesh_utils import find_entity_boundaries
 
-        from collections import defaultdict
-
-        def get_internal_bdr(d, dom_choice):
-            dd = []
-            for k in d:
-                if k in dom_choice:
-                    dd.extend(d[k])
-            seen = defaultdict(int)
-            for k in dd:
-                seen[k] += 1
-            return [k for k in seen if seen[k] > 1]
-
-        if self.dim == 3:
-            kk = 'vol2surf'
-        elif self.dim == 2:
-            kk = 'surf2line'
-        elif self.dim == 1:
-            kk = 'line2vert'
-        else:
-            assert False, "not supported"
-        d = mesh.extended_connectivity[kk]
-
-        if d is None:
+        key = {1: 'line2vert', 2: 'surf2line', 3: 'vol2surf'}[self.dim]
+        table = mesh.extended_connectivity[key]
+        if table is None:
             return [], [], [], []
 
-        dom_choice = list(d)
-        bdr_choice = [int(x) for x in set(np.hstack([list(d[x]) for x in d]))]
-        pnt_choice = list(mesh.extended_connectivity["vert2vert"])
+        if self.sel_index[0] == 'all':
+            domains = list(table)
+            if hasattr(mesh, 'GetComm'):
+                domains = set().union(*mesh.GetComm().allgather(domains))
+            domains = sorted(domains)
+        else:
+            domains = list(self.sel_index)
 
-        if self.sel_index[0] != 'all':
-            dom_choice = [int(x) for x in self.sel_index]
-            bdrs = [d[int(x)] if int(x) in d else [] for x in self.sel_index]
-            bdr_choice = [int(x) for x in np.unique(np.hstack(bdrs))]
-        internal_bdr = get_internal_bdr(d, dom_choice)
-
-        from petram.mfem_config import use_parallel
-        if use_parallel:
-            from mfem.common.mpi_debug import nicePrint
-            from petram.helper.mpi_recipes import allgather
-            dom_choice = list(set(sum(allgather(dom_choice), [])))
-            bdr_choice = list(set(sum(allgather(bdr_choice), [])))
-            internal_bdr = list(set(sum(allgather(internal_bdr), [])))
-
-        # return unique list
-        return list(set(dom_choice)), list(
-            set(bdr_choice)), list(set(pnt_choice)), list(set(internal_bdr)),
-        # return dom_choice, bdr_choice
+        exterior, internal = find_entity_boundaries(mesh, domains, self.dim)
+        points = list(mesh.extended_connectivity['vert2vert'])
+        return domains, sorted(exterior + internal), points, internal
 
     def get_domain_bdr(self, mesh, domain_attrs):
         """
         Return exterior and internal boundary attributes of selected domains.
         """
-        from collections import Counter
+        from petram.mesh.mesh_utils import find_entity_boundaries
 
-        key = {1: 'line2vert', 2: 'surf2line', 3: 'vol2surf'}[self.dim]
-        connectivity = mesh.extended_connectivity[key]
-        if connectivity is None:
-            return [], []
-
-        incidence = {(int(domain), int(bdr))
-                     for domain in domain_attrs
-                     for bdr in connectivity.get(domain, [])}
-
-        from petram.mfem_config import use_parallel
-        if use_parallel:
-            from petram.helper.mpi_recipes import allgather
-            incidence = {pair for part in allgather(list(incidence))
-                         for pair in part}
-
-        counts = Counter(bdr for domain, bdr in incidence)
-        exterior_bdr = sorted(bdr for bdr, count in counts.items() if count == 1)
-        internal_bdr = sorted(bdr for bdr, count in counts.items() if count > 1)
-        return exterior_bdr, internal_bdr
+        return find_entity_boundaries(mesh, domain_attrs, self.dim)
 
     @property
     def metric(self):

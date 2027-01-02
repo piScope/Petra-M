@@ -36,6 +36,7 @@ def setup_figure(fig):
 
 
 ID_SOL_FOLDER = wx.NewIdRef(count=1)
+_SELECTION_SLOT = {"domain": 0, "bdry": 1, "edge": 2, "point": 3}
 
 
 def MFEM_menus(parent):
@@ -1502,18 +1503,8 @@ class MFEMViewer(BookViewer):
         if self.editdlg is not None and self._palette_focus == 'edit':
             check, kind, cidxs, labels = self.editdlg.isSelectionPanelOpen()
             if check:
-                if kind == 'domain':
-                    idx = self._dom_bdr_sel[0]
-                elif kind == 'bdry':
-                    idx = self._dom_bdr_sel[1]
-                elif kind == 'edge':
-                    idx = self._dom_bdr_sel[2]
-                elif kind == 'point':
-                    idx = self._dom_bdr_sel[3]
-                else:
-                    idx = None
-                k = 0
-                for cidx, label in zip(cidxs, labels):
+                idx = self._dom_bdr_sel[_SELECTION_SLOT[kind]]
+                for k, (cidx, label) in enumerate(zip(cidxs, labels)):
                     if label == '':
                         continue
                     show_rm = any([x in cidx for x in idx])
@@ -1527,7 +1518,6 @@ class MFEMViewer(BookViewer):
                         m = getattr(self, 'onRmSelection'+str(k))
                         txt = "Remove from " + label
                         menus.append((txt, m, None))
-                    k = k + 1
 
         elif self.plotsoldlg is not None and self._palette_focus == 'plot':
             kind, cidx = self.plotsoldlg.get_selected_plotmode(kind=True)
@@ -1639,21 +1629,14 @@ class MFEMViewer(BookViewer):
             wx.TheClipboard.SetData(wx.TextDataObject(txt))
             wx.TheClipboard.Close()
 
+    def _edit_canvas_selection(self, flag: int, remove: bool) -> None:
+        check, kind, _, labels = self.editdlg.isSelectionPanelOpen()
+        if check and labels[flag]:
+            idx = self._dom_bdr_sel[_SELECTION_SLOT[kind]]
+            self.editdlg.add_remove_AreaSelection(idx, rm=remove, flag=flag)
+
     def onAddSelection(self, evt, flag=0):
-        check, kind, cidx, labels = self.editdlg.isSelectionPanelOpen()
-        if check:
-            if kind == 'domain':
-                idx = self._dom_bdr_sel[0]
-            elif kind == 'bdry':
-                idx = self._dom_bdr_sel[1]
-            elif kind == 'edge':
-                idx = self._dom_bdr_sel[2]
-            elif kind == 'point':
-                idx = self._dom_bdr_sel[3]
-            else:
-                idx = None
-            if idx is not None:
-                self.editdlg.add_remove_AreaSelection(idx, flag=flag)
+        self._edit_canvas_selection(flag, remove=False)
 
     def onAddSelection0(self, evt):
         self.onAddSelection(evt, flag=0)
@@ -1665,18 +1648,7 @@ class MFEMViewer(BookViewer):
         self.onAddSelection(evt, flag=2)
 
     def onRmSelection(self, evt, flag=0):
-        check, kind, cidx, labels = self.editdlg.isSelectionPanelOpen()
-        if check:
-            if kind == 'domain':
-                idx = self._dom_bdr_sel[0]
-            elif kind == 'bdry':
-                idx = self._dom_bdr_sel[1]
-            elif kind == 'pair':
-                idx = self._dom_bdr_sel[1]
-            else:
-                idx = None
-            if idx is not None:
-                self.editdlg.add_remove_AreaSelection(idx, rm=True, flag=flag)
+        self._edit_canvas_selection(flag, remove=True)
 
     def onRmSelection0(self, evt):
         self.onRmSelection(evt, flag=0)
