@@ -1340,7 +1340,8 @@ class DlgEditModel(SimpleFramePlus):
                 self.GetParent().engine.assign_sel_index(phys)
             except Exception:
                 traceback.print_exc()
-        self.OnItemSelChanged(None)
+        self._cpanels[1].SetValue(mm.get_panel2_value())
+        self.update_highlight(mm)
 
     def Hide(self):
         super(DlgEditModel, self).Hide()
