@@ -2323,7 +2323,7 @@ class DlgPlotSol(SimpleFramePlus):
             params = []
             e1 = list(np.atleast_1d(eval(pc_value[1], ll, phys_ns)))
             res = float(eval(pc_value[2], ll, phys_ns))
-            from petram.helper.geom import find_cp_pc_parameter
+            from petram.helper.cutplane import find_cp_pc_parameter
             for abcd in zip(*planes):
                 param = find_cp_pc_parameter(
                     mesh, abcd, e1, gsize=res, attrs=attrs)

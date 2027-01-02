@@ -36,7 +36,7 @@ class PointcloudEvaluator(EvaluatorAgent):
     def preprocess_geometry(self, attrs, emesh_idx=0, pc_type=None,
                             pc_param=None, verbose=True):
 
-        from petram.helper.geom import generate_pc_from_cpparam
+        from petram.helper.cutplane import generate_pc_from_cpparam
 
         self.attrs = attrs
         if pc_param is not None:
