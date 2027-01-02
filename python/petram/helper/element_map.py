@@ -2,6 +2,7 @@ import numpy as np
 import scipy
 
 import petram.debug as debug
+from petram.mesh.mesh_utils import find_element, find_element_ctr
 debug.debug_default_level = 1
 dprint1, dprint2, dprint3 = debug.init_dprints('dof_map')
 
@@ -31,36 +32,6 @@ def map_dom2bdr():
 
 def map_bdr2bdr():
 '''
-
-def find_element_ctr(mesh, idx, bdr):
-    if len(idx) == 0:
-        sdim = mesh.SpaceDimension()
-        return np.empty(shape=(0,sdim))
-    if bdr:
-        m = mesh.GetBdrElementVertices
-    else:
-        m = mesh.GetElementVertices
-
-    pts = np.mean(np.array([[mesh.GetVertexArray(i) for i in m(k)]
-                             for k in idx]), 1)
-    return pts
-    
-
-def find_element(mesh, use_bdr, attrs):
-    if use_bdr:
-        arr = mesh.GetBdrAttributeArray()
-    else:
-        arr = mesh.GetAttributeArray()
-    idx = np.arange(len(arr))
-        
-    if attrs!='all':
-        try:
-            _void = attrs[0]
-        except:
-            attrs = [attrs]
-        flag = np.isin(arr, attrs)
-        idx = idx[flag]
-    return idx
 
 def get_dombdr_flag(dim1, dim2, map_bdr):
     if dim1 == dim2:

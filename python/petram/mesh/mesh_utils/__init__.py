@@ -12,6 +12,8 @@ from petram.mesh.mesh_utils.extended_connectivity import (
     line2surf,
 )
 from petram.mesh.mesh_utils.finders import (
+    find_element,
+    find_element_ctr,
     FaceOf,
     EdgeOf,
     PointOf,
@@ -30,6 +32,8 @@ __all__ = [
     "vol2line",
     "line2vol",
     "line2surf",
+    "find_element",
+    "find_element_ctr",
     "FaceOf",
     "EdgeOf",
     "PointOf",

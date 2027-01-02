@@ -4336,9 +4336,6 @@ class Engine(object):
         #        should not need this if GUI is checking conflict enough :D
         # self.check_ns_name_conflict()
 
-        from petram.mesh.mesh_utils import get_reverse_connectivity
-
-        get_reverse_connectivity(self.meshes[0])
         for var in variables:
             if isinstance(variables[var], Variable):
                 variables[var].add_topological_info(self.meshes[0])

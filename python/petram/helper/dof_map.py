@@ -1,4 +1,5 @@
 from petram.mfem_config import use_parallel
+from petram.mesh import mesh_utils
 from petram.helper.matrix_file import write_matrix, write_vector
 '''
  DoF mapper
@@ -68,15 +69,13 @@ element_data_debug = False
 
 methods = {}
 methods['Dom'] = {'N': 'GetNE',
-                  'AttributeArray': 'GetAttributeArray',
-                  'Vertices': 'GetElementVertices',
+                  'use_bdr': False,
                   'Transformation': 'GetElementTransformation',
                   'Element': 'GetFE',
                   'VDofs': 'GetElementVDofs',
                   'VDofTransformation': 'GetElementVDofTransformation'}
 methods['Bdr'] = {'N': 'GetNBE',
-                  'AttributeArray': 'GetBdrAttributeArray',
-                  'Vertices': 'GetBdrElementVertices',
+                  'use_bdr': True,
                   'Transformation': 'GetBdrElementTransformation',
                   'Element': 'GetBE',
                   'VDofs': 'GetBdrElementVDofs',
@@ -132,24 +131,17 @@ def get_volume_mode(dim, sdim):
 
 
 def find_element(fes, attr, mode='Bdr'):
-    mesh = fes.GetMesh()
-    m = getattr(mesh, methods[mode]['AttributeArray'])
-    arr = m()
-    flag = np.isin(arr, attr)
-    return np.arange(len(arr))[flag]
+    # fes can be ParFiniteElementSpace or FiniteElementSpace
+    return mesh_utils.find_element(fes.GetMesh(), methods[mode]['use_bdr'], attr)
 
 
 def find_el_center(fes, ibdr1, trans1, mode='Bdr'):
-
+    # fes can be ParFiniteElementSpace or FiniteElementSpace
     if len(ibdr1) == 0:
-        return np.empty(shape=(0, 2))
-    mesh = fes.GetMesh()
-    m = getattr(mesh, methods[mode]['Vertices'])
-    pts = np.mean(np.array([[trans1(mesh.GetVertexArray(i)) for i in m(k)]
-                            for k in ibdr1]), 1)
-    # pts = np.vstack([np.mean([trans1(mesh.GetVertexArray(kk))
-    #                          for kk in m(k)],0) for k in ibdr1])
-    return pts
+        return np.empty((0, 2))
+    return mesh_utils.find_element_ctr(
+        fes.GetMesh(), ibdr1, methods[mode]['use_bdr'], transform=trans1
+    )
 
 
 def get_element_data(fes, idx, trans, mode='Bdr', use_global=False):

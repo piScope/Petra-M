@@ -244,8 +244,7 @@ class MFEM_PhysRoot(Model):
         return menus
 
     def make_solvars(self, solsets, g=None):
-        from petram.mesh.mesh_utils import (get_extended_connectivity,
-                                            get_reverse_connectivity)
+        from petram.mesh.mesh_utils import get_extended_connectivity
         from petram.helper.variables import Variable
         from petram.helper.variables import add_scalar
 
@@ -256,7 +255,6 @@ class MFEM_PhysRoot(Model):
             mesh, soldict = v
 
             get_extended_connectivity(mesh[0])
-            get_reverse_connectivity(mesh[0])
 
             solvar = g.copy()
             for phys in self.iter_enabled():

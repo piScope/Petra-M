@@ -2,15 +2,53 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import TYPE_CHECKING
+from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 if TYPE_CHECKING:
     from petram.mesh.mesh_utils.extended_connectivity import Mesh
 
 Selection = int | Sequence[int] | np.ndarray
+
+
+def find_element(
+    mesh: Mesh, use_bdr: bool, attrs: Selection | set[int] | Literal["all"]
+) -> np.ndarray:
+    """
+    Return local element or boundary element indices in mesh order.
+    """
+    attributes = mesh.GetBdrAttributeArray() if use_bdr else mesh.GetAttributeArray()
+    if isinstance(attrs, str) and attrs == 'all':
+        return np.arange(len(attributes))
+    if isinstance(attrs, set):
+        attrs = list(attrs)
+    return np.flatnonzero(np.isin(attributes, attrs))
+
+
+def find_element_ctr(
+    mesh: Mesh,
+    idx: Sequence[int] | np.ndarray,
+    bdr: bool,
+    *,
+    transform: Callable[[np.ndarray], ArrayLike] | None = None,
+) -> np.ndarray:
+    """
+    Average the vertices of each selected element in input order.
+    Apply the optional coordinate transform to each vertex before averaging.
+    """
+    if len(idx) == 0:
+        return np.empty((0, mesh.SpaceDimension()))
+
+    vertices = mesh.GetBdrElementVertices if bdr else mesh.GetElementVertices
+    get_vertex = mesh.GetVertexArray
+    if transform is None:
+        points = [[get_vertex(i) for i in vertices(k)] for k in idx]
+    else:
+        points = [[transform(get_vertex(i)) for i in vertices(k)] for k in idx]
+    return np.mean(points, axis=1)
 
 
 #

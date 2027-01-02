@@ -813,6 +813,8 @@ def get_extended_connectivity(mesh: Mesh) -> None:
             val = {int(key): int(tmp[key]) for key in tmp}
         me[item] = val
 
+    get_reverse_connectivity(mesh)
+
 
 def get_reverse_connectivity(mesh: Mesh) -> None:
 
