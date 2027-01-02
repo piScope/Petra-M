@@ -26,6 +26,7 @@ from petram.mesh.mesh_utils.finders import (
     NeighborFaceOf,
     CommonEdgeOf,
 )
+from petram.mesh.mesh_utils.sampling import sample_refined_entities
 from petram.mesh.mesh_utils.vertex_analysis import (
     connect_edge_components,
     check_planarity,
@@ -57,6 +58,7 @@ __all__ = [
     "PointOf",
     "NeighborFaceOf",
     "CommonEdgeOf",
+    "sample_refined_entities",
     "connect_edge_components",
     "check_planarity",
     "find_circle_center_radius",

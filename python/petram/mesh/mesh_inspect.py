@@ -6,6 +6,7 @@
 import numpy as np
 import textwrap
 from collections import defaultdict
+from collections.abc import Iterable
 from ifigure.interactive import figure
 
 from petram.mfem_config import use_parallel
@@ -17,32 +18,30 @@ else:
 '''
 Data collectors
 '''   
-def get_face_data(mesh, faces, refine=3):
-    from petram.mesh.refined_mfem_geom import get_geom
-    
+def get_face_data(
+    mesh: mfem.Mesh, faces: Iterable[int], refine: int = 3
+) -> dict[int, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
+    """
+    Collect sampled coordinates, cells, edges and face IDs per geometry.
+    """
+    from petram.mesh.mesh_utils.sampling import sample_refined_entities
+    from petram.mesh.mesh_utils.vis_dataset import expand_attributes
+
     bases = defaultdict(list)
-    
-    for f in faces:
-        b = mesh.GetFaceBaseGeometry(f)
-        bases[b].append(f)
-    bases = dict(bases)
+    for face in faces:
+        bases[mesh.GetFaceBaseGeometry(face)].append(face)
 
-    data ={}
-
-    for key in bases:
-        idx = bases[key]
-        gt = mesh.GetFaceTransformation
-        base = mesh.GetFaceBaseGeometry(idx[0])
-        attrs = {x: x for x in idx}
-        _attrs, ptx_x, ivert_x, iverte_x, attrs_x = get_geom(idx,
-                                                            3,
-                                                            base,
-                                                            gt,
-                                                            attrs,
-                                                            3,
-                                                            refine=refine)
-        data[key] = (ptx_x, ivert_x, iverte_x, attrs_x)
+    data = {}
+    for geometry, indices in bases.items():
+        points, cells, edges = sample_refined_entities(
+            mesh, indices, "face", refine, return_connectivity=True
+        )
+        _, point_attrs = expand_attributes(
+            {i: i for i in indices}, indices, len(points) // len(indices)
+        )
+        data[geometry] = (points.astype(np.float32, copy=False), cells, edges, point_attrs)
     return data
+
 
 def get_element_data(mesh, element, refine=3):
     faces, _void = mesh.GetElementFaces(element)

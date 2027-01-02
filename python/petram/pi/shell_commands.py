@@ -24,8 +24,8 @@ class PetraMHelper(object):
 
     def set(self, name, value):
         if name == 'refine':
-            import petram.mesh.refined_mfem_geom
-            petram.mesh.refined_mfem_geom.default_refine = value
+            from petram.mesh.mesh_utils import vis_dataset
+            vis_dataset.default_refine = value
 
     def set_debug(self, name, value=True):
         import petram.debug

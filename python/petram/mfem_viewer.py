@@ -905,12 +905,10 @@ class MFEMViewer(BookViewer):
 
     def plot_mfem_geom(self):
         from petram.mesh.geo_plot import plot_geometry
-        from petram.mesh.read_mfemmesh import extract_mesh_data
+        from petram.mesh.mesh_utils.vis_dataset import extract_mesh_data
 
         mesh = self.model.variables.getvar('mesh')
         if mesh is not None:
-            from petram.mesh.refined_mfem_geom import default_refine as refine
-
             if mesh.GetNodalFESpace() is not None:
                 refine = mesh.GetNodalFESpace().GetOrder(0)
             else:

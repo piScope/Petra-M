@@ -1,4 +1,8 @@
 """
+Vertex analysis:
+  Analyze mesh vertices and check their connectivity, planarity alignment,
+  circular and rectangular shape detection.
+  The modulus works only on vertices, no Mesh object is accessed.
 Order mesh edges and analyze vertex coordinates using NumPy.
 """
 
