@@ -13,6 +13,7 @@ import glob
 import types
 import numbers
 from abc import abstractmethod
+from collections.abc import Iterable, Iterator
 
 import petram
 from petram.model import Model, Bdry, Domain
@@ -1237,6 +1238,32 @@ def translate_attribute_set_1(obj):
     return None
 
 
+def _assignment_nodes(
+    nodes: Iterable[Model], node_type: type[Model], *, ignore_secondary: bool = True
+) -> Iterator[Model]:
+    """
+    Filter a physics walk without changing its ordering or enabled policy.
+    """
+    for node in nodes:
+        if not isinstance(node, node_type):
+            continue
+        if ignore_secondary and node.is_secondary_condition:
+            continue
+        yield node
+
+
+def _find_assigned_node(
+    nodes: Iterable[Model], attr: int, node_type: type[Model], *, ignore_secondary: bool = True
+) -> Model | None:
+    """
+    Stop at the first matching assignment in the supplied walk.
+    """
+    for node in _assignment_nodes(nodes, node_type, ignore_secondary=ignore_secondary):
+        if attr in node._sel_index:
+            return node
+    return None
+
+
 class PhysModule(Phys):
     compatibility_steps = {1: (('sel_index',), translate_attribute_set_1)}
     hide_ns_menu = False
@@ -1611,6 +1638,26 @@ class PhysModule(Phys):
         probes = [x for x in probes if len(x) != 0]
         txt = ','.join(probes)
         return txt
+
+    def find_assigned_node(self, attr: int, node_type: type[Model]) -> Model | None:
+        """
+        Return the first enabled primary node assigned to this attribute.
+        """
+        return _find_assigned_node(self.walk_enabled(), attr, node_type)
+
+    def reverse_physics_assignments(
+        self, attrs: Iterable[int], node_type: type[Model]
+    ) -> dict[int, list[Model]]:
+        """
+        List all enabled primary assignments per requested attribute in tree order.
+        Unassigned attributes have empty lists.
+        """
+        result = {attr: [] for attr in attrs}
+        for node in _assignment_nodes(self.walk_enabled(), node_type):
+            # A pair can include the same attribute on both sides.
+            for attr in result.keys() & node._sel_index:
+                result[attr].append(node)
+        return result
 
     def get_dom_bdr_pnt_choice(self, mesh):
         from petram.mesh.mesh_utils import find_entity_boundaries

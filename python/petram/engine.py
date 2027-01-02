@@ -3433,25 +3433,20 @@ class Engine(object):
             rem._sel_index = [int(x) for x in np.array(choice)[checklist]]
             dprint1(rem.fullname() + ':' + str(rem._sel_index))
 
-    def find_domain_by_index(self, phys, idx,  check_enabled=False):
+    def find_domain_by_index(self, phys, idx, check_enabled=True):
         return self._do_find_by_index(phys, idx, Domain,
                                       check_enabled=check_enabled)
 
-    def find_bdry_by_index(self, phys, idx, check_enabled=False):
+    def find_bdry_by_index(self, phys, idx, check_enabled=True):
         return self._do_find_by_index(phys, idx, Bdry,
                                       check_enabled=check_enabled)
 
     def _do_find_by_index(self, phys, idx, cls, ignore_secondary=True,
-                          check_enabled=False):
-        for node in phys.walk():
-            if (check_enabled and (not node.enabled)):
-                continue
-            if not isinstance(node, cls):
-                continue
-            if idx in node._sel_index:
-                if ((ignore_secondary and not node.is_secondary_condition)
-                        or not ignore_secondary):
-                    return node
+                          check_enabled=True):
+        from petram.phys.phys_model import _find_assigned_node
+
+        nodes = phys.walk_enabled() if check_enabled else phys.walk()
+        return _find_assigned_node(nodes, idx, cls, ignore_secondary=ignore_secondary)
 
     def gather_essential_tdof(self, phys):
         flags = self.get_essential_bdr_pnt_flag(phys)
